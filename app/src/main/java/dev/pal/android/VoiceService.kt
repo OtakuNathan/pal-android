@@ -28,10 +28,14 @@ class VoiceService:Service() {
         fun path(name:String)=File(dir,name).also { require(it.isFile) { "Import voice models first: $name missing" } }.path
         val kws=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(
             transducer=OnlineTransducerModelConfig(encoder=path("encoder.onnx"),decoder=path("decoder.onnx"),joiner=path("joiner.onnx")),
-            tokens=path("tokens.txt"),numThreads=2),keywordsFile=path("keywords.txt")))
+            tokens=path("tokens.txt"),numThreads=2),keywordsFile=path("keywords.txt"),maxActivePaths=4,keywordsScore=1.0f,keywordsThreshold=0.25f,numTrailingBlanks=1))
         val stream=kws.createStream()
         val whisper=Whisper.open(path("ggml-base.bin"));require(whisper!=0L) { "Whisper model failed to load" }
         val vad=path("silero.bin")
+        val profileFile=File(dir,"voiceprint.json")
+        val profile=if(profileFile.isFile) org.json.JSONObject(profileFile.readText()).getJSONArray("embedding") else null
+        val extractor=if(profile!=null) SpeakerEmbeddingExtractor(config=SpeakerEmbeddingExtractorConfig(model=path("speaker.onnx"),numThreads=2)) else null
+        if(profile!=null) require(profile.length()==extractor!!.dim()) { "Voiceprint model dimension mismatch" }
         val record=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,
             maxOf(16000,AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)))
         recorder=record
@@ -67,14 +71,28 @@ class VoiceService:Service() {
                             state="Recognizing"
                             val samples=FloatArray(chunks.sumOf { it.size });var offset=0
                             for(chunk in chunks) { chunk.copyInto(samples,offset);offset+=chunk.size }
-                            val text=Whisper.transcribe(whisper,samples,vad).trim()
+                            var accepted=true
+                            if(extractor!=null && profile!=null) {
+                                val speakerStream=extractor.createStream()
+                                try {
+                                    speakerStream.acceptWaveform(samples,16000)
+                                    accepted=extractor.isReady(speakerStream)
+                                    if(accepted) {
+                                        val embedding=extractor.compute(speakerStream)
+                                        var dot=0.0;var aa=0.0;var bb=0.0
+                                        for(i in embedding.indices) { val a=embedding[i].toDouble();val b=profile.getDouble(i);dot+=a*b;aa+=a*a;bb+=b*b }
+                                        accepted=aa>0 && bb>0 && dot/sqrt(aa*bb)>=0.60
+                                    }
+                                } finally { speakerStream.release() }
+                            }
+                            val text=if(accepted) Whisper.transcribe(whisper,samples,vad).trim() else ""
                             if(text.isNotEmpty()) state=if(chat?.voice(text)==true) "Sent to Pal" else "Offline: speech was not sent"
                         }
                         kws.reset(stream);pre.clear()
                     }
                 }
             }
-        } finally { recorder=null;record.stop();record.release();stream.release();kws.release();Whisper.close(whisper) }
+        } finally { recorder=null;runCatching { record.stop() };record.release();stream.release();kws.release();extractor?.release();Whisper.close(whisper) }
     }
-    override fun onDestroy() { scope.cancel();recorder?.stop();super.onDestroy() }
+    override fun onDestroy() { scope.cancel();runCatching { recorder?.stop() };super.onDestroy() }
 }

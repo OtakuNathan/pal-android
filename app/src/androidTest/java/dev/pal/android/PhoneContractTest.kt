@@ -63,12 +63,17 @@ class PhoneContractTest {
         val nonce=dev.pal.android.helper.HelperProvider.issueNonce()
         script.writeText("CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n")
         val launcher=if(shell("id -u").trim()=="0") "su 2000 sh" else "sh"
-        val process=automation.executeShellCommand("$launcher ${script.path}")
+        // Android 11's emulated-storage mount may deny shell execution/read of
+        // Android/data scripts. Put this short-lived test launcher in shell storage.
+        val shellScript="/data/local/tmp/pal-helper-test.sh"
+        shell("cp ${script.path} $shellScript")
+        check(shell("ls $shellScript").trim()==shellScript) { "Cannot stage shell helper launcher" }
+        val process=automation.executeShellCommand("$launcher $shellScript")
         var display:dev.pal.android.helper.AgentDisplay?=null
         try {
             val until=android.os.SystemClock.elapsedRealtime()+45000
             while(dev.pal.android.helper.HelperProvider.shell==null || dev.pal.android.control.ControlAccessibilityService.instance==null) {
-                check(android.os.SystemClock.elapsedRealtime()<until) { "Helper or accessibility did not start" };Thread.sleep(100)
+                check(android.os.SystemClock.elapsedRealtime()<until) { "Helper=${dev.pal.android.helper.HelperProvider.shell!=null}, accessibility=${dev.pal.android.control.ControlAccessibilityService.instance!=null}" };Thread.sleep(100)
             }
             val owner=dev.pal.android.helper.HelperProvider.shell!!
             display=dev.pal.android.helper.AgentDisplay(owner,640,960,240)
@@ -110,7 +115,7 @@ class PhoneContractTest {
             runCatching { dev.pal.android.helper.HelperProvider.shell?.shutdown() }
             val closed=android.os.SystemClock.elapsedRealtime()+3000
             while(dev.pal.android.helper.HelperProvider.shell!=null && android.os.SystemClock.elapsedRealtime()<closed) Thread.sleep(50)
-            process.close();script.delete()
+            process.close();script.delete();shell("rm -f $shellScript")
             shell("settings put secure enabled_accessibility_services '$previous'")
         }
     }

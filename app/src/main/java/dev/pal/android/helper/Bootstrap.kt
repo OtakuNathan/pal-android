@@ -118,7 +118,7 @@ internal class LocalAdbIdentity:AbsAdbConnectionManager() {
         }
         setApi(android.os.Build.VERSION.SDK_INT);setHostAddress("127.0.0.1");setTimeout(5,TimeUnit.SECONDS);setThrowOnUnauthorised(true)
     }
-    override fun getPrivateKey():PrivateKey=store.getKey(alias,null) as PrivateKey
-    override fun getCertificate():Certificate=store.getCertificate(alias)
+    public override fun getPrivateKey():PrivateKey=store.getKey(alias,null) as PrivateKey
+    public override fun getCertificate():Certificate=store.getCertificate(alias)
     override fun getDeviceName()="Pal Android"
 }

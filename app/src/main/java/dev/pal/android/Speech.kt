@@ -12,7 +12,6 @@ import okhttp3.*
 import okio.ByteString
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -68,12 +67,10 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
     }
     private suspend fun synthesize(text:String):ByteArray=withContext(Dispatchers.IO) {
         val publicClientToken="6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-        val seconds=System.currentTimeMillis()/1000+11644473600L
-        val ticks=(seconds-seconds%300)*10000000L
-        val gec=MessageDigest.getInstance("SHA-256").digest("$ticks$publicClientToken".toByteArray()).joinToString("") { "%02X".format(it) }
+        val gec=EdgeToken.generate(System.currentTimeMillis()/1000)
         val id=UUID.randomUUID().toString().replace("-","")
         val output=ByteArrayOutputStream();val done=CompletableFuture<ByteArray>();pending=done
-        val url="wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=$publicClientToken&ConnectionId=$id&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=1-143.0.3650.75"
+        val url="wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=$publicClientToken&ConnectionId=$id&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=2-143.0.3650.75"
         val request=Request.Builder().url(url).header("Origin","chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
             .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0")
             .header("Cookie","muid=${UUID.randomUUID().toString().replace("-","").uppercase()};").build()

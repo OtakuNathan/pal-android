@@ -15,6 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Adapted from Mika; package and Android API annotation adjusted for Pal.
 package dev.pal.android.helper
 
 import android.annotation.SuppressLint
@@ -28,7 +29,7 @@ import android.os.Build
 
 /**
  * shell 进程里的系统上下文。系统服务会核对「包名属于调用方 uid」,
- * 所以对外报 com.android.shell(uid 2000),而不是 Mika 自己的包名。
+ * 所以对外报 com.android.shell(uid 2000),而不是 Pal 应用的包名。
  */
 internal class ShellContext private constructor(base: Context) : ContextWrapper(base) {
     override fun getPackageName(): String = SHELL_PACKAGE

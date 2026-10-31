@@ -8,6 +8,8 @@ Pal 的手机执行宿主与桌宠入口。Pal 负责决策、任务和记忆；
 - `app`：UID 2000 helper、无线调试配对、后台显示、HTTP 服务、原生 WebSocket、WebView 和语音服务。
 - `vendor/whisper.cpp`：锁定提交的原生 Whisper 推理库。Sherpa Android runtime 由脚本按固定摘要下载。
 
+后台桌面使用 Android 的虚拟显示、窗口和输入 API，由本机 shell helper 提供所需权限；不运行 scrcpy 服务端或客户端。
+
 操作链路：Pal `android_browser` 原生插件 → 手机 HTTP → SDK。聊天链路：手机 → 已有 desktop_avatar endpoint → Pal。语音识别与打字进入相同会话，忙时作为插话处理。
 
 默认 HTTP 监听 `0.0.0.0:8780`，必须提供 APK 生成的 Bearer token；使用已有 Tailscale 连接。WebView 仅加载 APK 内资源，不持有凭据或独立连接。HTTP 不接受浏览器 Origin，不暴露任意 shell。
@@ -75,4 +77,4 @@ python3 scripts/pack_models.py /path/to/models /path/to/pal-voice.zip
 
 ## 源码许可
 
-本项目原创代码采用 [MIT](LICENSE)；单独声明的第三方代码及其派生文件保留各自许可。Droidline 的 MIT、Mika/scrcpy 的 Apache-2.0、Whisper 的 MIT、Sherpa 的 Apache-2.0，以及 Edge TTS 协议适配的 LGPLv3 见 `THIRD_PARTY_NOTICES.md` 和 `licenses`。完整修改源码与构建入口随仓库提供。
+本项目原创代码采用 [MIT](LICENSE)；单独声明的第三方代码及其派生文件保留各自许可。Droidline 的 MIT、Mika 中复用代码的 Apache-2.0、Whisper 的 MIT、Sherpa 的 Apache-2.0，以及 Edge TTS 协议适配的 LGPLv3 见 `THIRD_PARTY_NOTICES.md` 和 `licenses`。完整修改源码与构建入口随仓库提供。

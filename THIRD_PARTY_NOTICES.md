@@ -4,7 +4,7 @@ Pal Android original code is licensed under MIT (LICENSE; packaged as licenses/P
 
 Control tree and selectors: KnifeLemon/Droidline v0.1.12, MIT (licenses/DROIDLINE-MIT.txt).
 Wireless ADB and shell context: Mika, Apache-2.0 (licenses/MIKA-APACHE-2.0.txt).
-ShellContext retains the scrcpy/Genymobile and Romain Vimont copyright notice.
+The scrcpy/Genymobile and Romain Vimont attribution is specific to `app/src/main/java/dev/pal/android/helper/ShellContext.kt`, adapted via Mika. Its source header is retained. The background desktop uses Android platform APIs; no scrcpy server or client is included.
 Exact source revisions are recorded in upstream-lock.json. Local changes adapt these components for Pal.
 
 Whisper.cpp (ggml-org), MIT: licenses/WHISPER-MIT.txt; exact revision is the vendor/whisper.cpp gitlink.

@@ -62,9 +62,11 @@ class Bootstrap(private val context:Context) {
                 try {
                     if(!adb.connect("127.0.0.1",port)) continue
                     prefs.edit().putInt(PORT,port).apply()
-                    adb.openStream("shell:pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS").use { it.openInputStream().readBytes() }
                     val apk=context.applicationInfo.sourceDir.replace("'","'\\''")
-                    val command="read -r capability; (printf '%s\\n' \"\$capability\" | CLASSPATH='$apk' setsid app_process /system/bin --nice-name=pal-helper dev.pal.android.helper.HelperMain ${context.packageName} ${Process.myUid()} >/dev/null 2>&1 &); read -r finished"
+                    // Keep one owned interactive stream until authenticated handoff.
+                    // libADB reports a short shell command's EOF as IOException;
+                    // grant and bootstrap therefore share this live stream.
+                    val command="pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1; read -r capability; (printf '%s\\n' \"\$capability\" | CLASSPATH='$apk' setsid app_process /system/bin --nice-name=pal-helper dev.pal.android.helper.HelperMain ${context.packageName} ${Process.myUid()} >/dev/null 2>&1 &); read -r finished"
                     adb.openStream("shell:$command").use { stream ->
                         stream.openOutputStream().apply { write((HelperProvider.issueNonce()+"\n").toByteArray());flush() }
                         withTimeout(10000) { while(HelperProvider.shell==null) delay(50) }

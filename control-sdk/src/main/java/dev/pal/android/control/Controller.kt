@@ -68,10 +68,11 @@ class Controller(private val workspace: () -> Workspace) {
     }
     private suspend fun idle(w:Workspace,p:JSONObject) {
         val quiet=p.optLong("ms",250).coerceIn(100,2000)
-        val end=SystemClock.elapsedRealtime()+(p.optDouble("timeout",2.0).coerceIn(0.1,10.0)*1000).toLong()
+        val started=SystemClock.elapsedRealtime()
+        val end=started+(p.optDouble("timeout",2.0).coerceIn(0.1,10.0)*1000).toLong()
         while(true) {
             w.checkAlive()
-            if(SystemClock.elapsedRealtime()-service().changedAt(w.displayId)>=quiet) return
+            if(SystemClock.elapsedRealtime()-maxOf(started,service().changedAt(w.displayId))>=quiet) return
             if(SystemClock.elapsedRealtime()>=end) throw ControlFailure("TIMEOUT","UI did not settle")
             delay(50)
         }

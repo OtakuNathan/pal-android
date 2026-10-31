@@ -49,7 +49,9 @@ object HelperMain {
                 val inject=type.getMethod("injectInputEvent",InputEvent::class.java,Int::class.java)
                 val down=SystemClock.uptimeMillis()
                 fun event(action:Int,x:Float,y:Float):Boolean {
-                    val motion=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0)
+                    val properties=arrayOf(MotionEvent.PointerProperties().apply { id=0;toolType=MotionEvent.TOOL_TYPE_FINGER })
+                    val coordinates=arrayOf(MotionEvent.PointerCoords().apply { this.x=x;this.y=y;pressure=1f;size=1f })
+                    val motion=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,1,properties,coordinates,0,0,1f,1f,0,0,InputDevice.SOURCE_TOUCHSCREEN,0)
                     try {
                         motion.source=InputDevice.SOURCE_TOUCHSCREEN
                         InputEvent::class.java.getMethod("setDisplayId",Int::class.java).invoke(motion,displayId)

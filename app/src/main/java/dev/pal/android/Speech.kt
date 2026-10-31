@@ -1,0 +1,91 @@
+package dev.pal.android
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.*
+import okhttp3.*
+import okio.ByteString
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+/** Yunxi online voice, with the existing device-TTS fallback and half-duplex gate. */
+class Speech(private val context:Context,private val scope:CoroutineScope) {
+    @Volatile var speaking=false;private set
+    private val client=OkHttpClient.Builder().callTimeout(45,TimeUnit.SECONDS).build()
+    private var player:MediaPlayer?=null
+    private var socket:WebSocket?=null
+    private var job:Job?=null
+    private val ttsReady=CompletableFuture<Boolean>()
+    private val tts=TextToSpeech(context) { ttsReady.complete(it==TextToSpeech.SUCCESS) }
+    fun say(text:String) {
+        if(text.isBlank()) return
+        stop();speaking=true
+        job=scope.launch {
+            try {
+                val bytes=synthesize(text.take(12000))
+                val file=File(context.cacheDir,"pal-reply.mp3");file.writeBytes(bytes)
+                val done=CompletableFuture<Unit>()
+                withContext(Dispatchers.Main) {
+                    player=MediaPlayer().apply {
+                        setDataSource(file.path);setOnCompletionListener { done.complete(Unit) }
+                        setOnErrorListener { _,_,_ -> done.completeExceptionally(IllegalStateException("Playback failed"));true }
+                        prepare();start()
+                    }
+                }
+                withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
+            } catch(t:Exception) {
+                if(t is CancellationException) throw t
+                if(withContext(Dispatchers.IO) { ttsReady.get(10,TimeUnit.SECONDS) }) {
+                    val done=CompletableFuture<Unit>()
+                    tts.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id:String?) {}
+                        override fun onDone(id:String?) { done.complete(Unit) }
+                        override fun onError(id:String?) { done.complete(Unit) }
+                    })
+                    tts.language=java.util.Locale.SIMPLIFIED_CHINESE
+                    tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"pal-reply")
+                    withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
+                }
+            } finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;speaking=false } }
+        }
+    }
+    private suspend fun synthesize(text:String):ByteArray=withContext(Dispatchers.IO) {
+        val publicClientToken="6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+        val seconds=System.currentTimeMillis()/1000+11644473600L
+        val ticks=(seconds-seconds%300)*10000000L
+        val gec=MessageDigest.getInstance("SHA-256").digest("$ticks$publicClientToken".toByteArray()).joinToString("") { "%02X".format(it) }
+        val id=UUID.randomUUID().toString().replace("-","")
+        val output=ByteArrayOutputStream();val done=CompletableFuture<ByteArray>()
+        val url="wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=$publicClientToken&ConnectionId=$id&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=1-143.0.3650.75"
+        val request=Request.Builder().url(url).header("Origin","chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+            .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0")
+            .header("Cookie","muid=${UUID.randomUUID().toString().replace("-","").uppercase()};").build()
+        val ws=client.newWebSocket(request,object:WebSocketListener() {
+            override fun onOpen(webSocket:WebSocket,response:Response) {
+                webSocket.send("Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}")
+                val escaped=text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+                webSocket.send("X-RequestId:$id\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='zh-CN'><voice name='zh-CN-YunxiNeural'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>$escaped</prosody></voice></speak>")
+            }
+            override fun onMessage(webSocket:WebSocket,bytes:ByteString) {
+                if(bytes.size<2) return
+                val header=((bytes[0].toInt() and 255) shl 8)+(bytes[1].toInt() and 255)
+                if(header+2<=bytes.size && bytes.substring(2,header+2).utf8().contains("Path:audio")) {
+                    if(output.size()+bytes.size>8*1024*1024) { done.completeExceptionally(IllegalStateException("Audio too large"));webSocket.cancel() }
+                    else output.write(bytes.substring(header+2).toByteArray())
+                }
+            }
+            override fun onMessage(webSocket:WebSocket,text:String) { if(text.contains("Path:turn.end")) { if(output.size()>0) done.complete(output.toByteArray()) else done.completeExceptionally(IllegalStateException("Empty speech")) } }
+            override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?) { done.completeExceptionally(t) }
+            override fun onClosed(webSocket:WebSocket,code:Int,reason:String) { if(!done.isDone) done.completeExceptionally(IllegalStateException("Speech connection closed")) }
+        })
+        socket=ws
+        try { done.get(45,TimeUnit.SECONDS) } finally { ws.cancel();socket=null }
+    }
+    fun stop() { job?.cancel();socket?.cancel();player?.stop();tts.stop();speaking=false }
+    fun close() { stop();tts.shutdown();client.dispatcher.executorService.shutdown() }
+}

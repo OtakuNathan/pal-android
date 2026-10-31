@@ -1,0 +1,8 @@
+/.gradle/
+/**/build/
+/local.properties
+/.idea/
+*.jks
+
+/app/libs/*.aar
+/model-pack/

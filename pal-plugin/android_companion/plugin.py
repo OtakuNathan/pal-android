@@ -28,7 +28,10 @@ class CompanionFactory:
 class CompanionPlugin:
     def start(self, scope):
         manager = scope.context.require_port("channel:provider_manager")
-        if manager.repository.get("android_pal") is None:
+        record = manager.repository.get("android_pal")
+        if record is not None and record.channel_kind != "android_companion":
+            raise ValueError("android_pal belongs to a different channel kind")
+        if record is None:
             manager.repository.upsert(endpoint_id="android_pal", channel_kind="android_companion",
                                       binding_key="phone:pal", enabled=True,
                                       binding_metadata={"bind_host": "0.0.0.0", "bind_port": 8767})

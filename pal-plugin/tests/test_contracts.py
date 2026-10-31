@@ -59,3 +59,19 @@ def test_final_reply_requires_both_authorities_and_ignores_tool_segments(core_fi
     assert joined.final == "actual answer"
     joined.emitted = True
     assert not joined.ready()
+
+
+def test_phone_projection_is_bounded_and_does_not_invent_completion(tmp_path):
+    journal = Journal(tmp_path/"view.jsonl")
+    ids = [str(uuid4()) for _ in range(20)]
+    for input_id in ids:
+        journal.claim(Input(input_id, "你好🙂"*2000, InputSource.TEXT))
+    outgoing = journal.outgoing({"type": "reply", "text": "🙂"*30000})
+    assert len(json.dumps(outgoing, ensure_ascii=False).encode()) < 65536
+    assert outgoing["truncated"]
+    history = journal.history()
+    assert len(json.dumps(history, ensure_ascii=False).encode()) < 65536
+    assert all(item["phase"]=="unknown" for item in history["messages"])
+    journal.append({"op": "view", "message": {"id": "r", "role": "assistant", "text": "done", "input_ids": [ids[-1]]}})
+    history = journal.history()["messages"]
+    assert next(item for item in history if item["id"]==ids[-1])["phase"]=="complete"

@@ -15,7 +15,7 @@ from pal.channel.channel_endpoint_queue_base import ChannelEndpointQueueBase
 from pal.channel.contracts import ChannelDeliveryError, ChannelStreamUpdate, ResponseHandle
 from pal.shared import ChannelStreamUpdateKind, EventKind
 
-from .journal import Journal
+from .journal import Journal, project
 from .protocol import Ack, Hello, Input, decode, frame
 from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
 
@@ -76,7 +76,7 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                 self._device = hello.device_id
                 path = self.data_root/"device"; path.write_text(self._device); path.chmod(0o600)
             self._peer = socket; self._outgoing = asyncio.Queue(maxsize=128)
-            await socket.send(json.dumps(frame("history", messages=self._journal.messages), ensure_ascii=False))
+            await socket.send(json.dumps(self._journal.history(), ensure_ascii=False))
             for packet in self._journal.pending.values():
                 await socket.send(json.dumps(packet, ensure_ascii=False))
             async def writer():
@@ -202,7 +202,8 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         packet = frame("reply", request_id=request, turn_id=joined.turn_id, input_ids=sorted(joined.inputs),
                        status=joined.ended, text=text)
         self._publish(packet)
-        self._journal.append({"op": "view", "message": {"id": request, "role": "assistant", "text": text}})
+        self._journal.append({"op": "view", "message": {"id": request, "role": "assistant", "text": project({"text": text})["text"],
+                                                      "truncated": len(text)>8192, "input_ids": sorted(joined.inputs)}})
         joined.emitted = True
         for source in list(self._requests):
             if self._requests[source] in joined.inputs:
@@ -213,6 +214,39 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         packet = self._journal.outgoing(value)
         if self._outgoing is not None:
             self._outgoing.put_nowait(packet)
+
+    def export_transport_pending_state(self) -> object:
+        # Only plain immutable values cross plugin generations, never class
+        # instances owned by the retiring generation.
+        return {"v": 1, "requests": dict(self._requests), "joins": {
+            request: {"inputs": sorted(join.inputs), "turn_id": join.turn_id,
+                      "partial": join.partial, "final": join.final, "ended": join.ended,
+                      "emitted": join.emitted} for request, join in self._joins.items()}}
+
+    def import_transport_pending_state(self, state: object | None) -> None:
+        if state is None:
+            return
+        if not isinstance(state, dict) or state.get("v") != 1 or set(state) != {"v", "requests", "joins"}:
+            raise TypeError("native channel requires versioned pending state")
+        requests, joins = state["requests"], state["joins"]
+        if not isinstance(requests, dict) or not isinstance(joins, dict):
+            raise TypeError("invalid native pending maps")
+        restored = {}
+        for request, join in joins.items():
+            if not isinstance(request, str) or not isinstance(join, dict) or set(join) != {"inputs", "turn_id", "partial", "final", "ended", "emitted"}:
+                raise TypeError("invalid native pending join")
+            if (not isinstance(join["inputs"], list) or any(not isinstance(item, str) for item in join["inputs"])
+                    or any(not isinstance(join[key], str) for key in ("turn_id", "partial"))
+                    or any(join[key] is not None and not isinstance(join[key], str) for key in ("final", "ended"))
+                    or type(join["emitted"]) is not bool):
+                raise TypeError("invalid native pending values")
+            restored[request] = ReplyJoin(**{**join, "inputs": set(join["inputs"])})
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in requests.items()):
+            raise TypeError("invalid native pending requests")
+        self._requests.update(requests); self._joins.update(restored)
+
+    def clear_transport_pending_state(self) -> None:
+        self._requests.clear(); self._joins.clear()
 
     def inspect_health(self):
         return {"healthy": self._server is not None, "connected": self._peer is not None,

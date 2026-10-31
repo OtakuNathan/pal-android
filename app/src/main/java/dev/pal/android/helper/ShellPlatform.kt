@@ -29,7 +29,14 @@ internal class ShellPlatform(val user:Int) {
         val threadType=Class.forName("android.app.ActivityThread")
         val thread=threadType.getMethod("currentActivityThread").call(null) ?: threadType.getMethod("systemMain").call(null)!!
         val system=threadType.getMethod("getSystemContext").call(thread) as Context
-        context=system.createPackageContext(PACKAGE,0)
+        val info=system.packageManager.getApplicationInfo(PACKAGE,0)
+        val compatibilityType=Class.forName("android.content.res.CompatibilityInfo")
+        val compatibility=compatibilityType.getField("DEFAULT_COMPATIBILITY_INFO").get(null)
+        val loaded=threadType.getMethod("getPackageInfoNoCheck",android.content.pm.ApplicationInfo::class.java,compatibilityType).call(thread,info,compatibility)!!
+        // Use Android's normal app-context factory: package contexts inherit the
+        // system container's attribution, which is wrong for a shell process.
+        val contextType=Class.forName("android.app.ContextImpl")
+        context=contextType.getDeclaredMethod("createAppContext",threadType,Class.forName("android.app.LoadedApk")).apply { isAccessible=true }.call(null,thread,loaded) as Context
         check(context.packageName==PACKAGE && context.opPackageName==PACKAGE && context.applicationInfo.uid==UID)
         displays=context.getSystemService(DisplayManager::class.java)
     }

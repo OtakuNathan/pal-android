@@ -8,7 +8,17 @@ from collections import OrderedDict
 from pathlib import Path
 from uuid import uuid4
 
-from .protocol import Input
+from .protocol import Input, frame
+
+
+def project(value: dict) -> dict:
+    """Bound only the phone projection; Pal owns the full conversation."""
+    packet = dict(value)
+    if isinstance(packet.get("text"), str):
+        text = packet["text"]
+        packet["text"] = text[:8192]
+        packet["truncated"] = bool(packet.get("truncated")) or len(text) > 8192
+    return packet
 
 
 class Journal:
@@ -69,13 +79,25 @@ class Journal:
     def outgoing(self, value: dict) -> dict:
         if len(self.pending) >= 128:
             raise BufferError("companion delivery backlog is full")
-        packet = {**value, "delivery_id": str(uuid4())}
+        packet = {**project(value), "delivery_id": str(uuid4())}
         self.append({"op": "send", "frame": packet})
         return packet
 
     def acknowledge(self, delivery: str) -> None:
         if delivery in self.pending:
             self.append({"op": "ack", "delivery_id": delivery})
+
+    def history(self) -> dict:
+        completed = {item for message in self.messages for item in message.get("input_ids", [])}
+        rows = []
+        for message in self.messages:
+            row = project(message)
+            row["phase"] = "complete" if row["role"] == "assistant" or row["id"] in completed else "unknown"
+            rows.append(row)
+        packet = frame("history", messages=rows)
+        while rows and len(json.dumps(packet, ensure_ascii=False, separators=(",", ":")).encode()) > 60000:
+            rows.pop(0)
+        return packet
 
     def _compact(self) -> None:
         # Claims are retained beyond the visual window. Clients never auto-resend input.

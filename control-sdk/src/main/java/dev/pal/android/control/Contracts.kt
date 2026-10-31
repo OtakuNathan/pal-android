@@ -44,6 +44,7 @@ data class Element(
 data class Frame(val packageName:String,val activity:String,val viewport:Viewport,val epoch:Epoch,val elements:List<Element>,val truncated:Boolean=false)
 enum class FaultCode { BAD_ARGS, NO_HELPER, NO_ACCESSIBILITY, WORKSPACE_LOST, HUMAN_TAKEOVER, NOT_FOUND, AMBIGUOUS_TARGET, ACTION_REJECTED, INPUT_UNSUPPORTED, INPUT_UNVERIFIED, APP_ON_MAIN_SCREEN, LAUNCH_UNVERIFIED, TIMEOUT, UNKNOWN_CMD, EXECUTION_FAILED }
 class ControlFailure(val code:FaultCode,message:String):RuntimeException(message)
+class AdmissionFailure(val fault:Fault):RuntimeException(fault.message)
 data class Fault(val code:FaultCode,val message:String)
 sealed interface StepReceipt {
     data object Applied:StepReceipt

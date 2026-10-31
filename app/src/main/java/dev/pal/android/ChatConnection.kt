@@ -57,7 +57,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
                 val relevant=frame.inputs.any(voiceInputs::contains)
                 frame.inputs.forEach { voiceInputs.remove(it);phase(it,InputPhase.COMPLETE) }
                 append(ChatMessage(frame.request,Role.ASSISTANT,frame.text))
-                if(relevant && frame.status=="success" && settings.getBoolean("voice.output",false) && spoken.add(frame.request)) {
+                if(relevant && !frame.truncated && frame.status=="success" && settings.getBoolean("voice.output",false) && spoken.add(frame.request)) {
                     while(spoken.size>64) spoken.remove(spoken.first())
                     settings.edit().putStringSet("channel.spoken",spoken.toSet()).apply();speech.say(frame.text)
                 }

@@ -2,17 +2,18 @@ package dev.pal.android
 
 import dev.pal.android.control.*
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
 class ContractTest {
     @Test fun decoderRejectsWholeBatchBeforeEffects() {
-        for(raw in listOf("""{"steps":[{"cmd":"back"},{"cmd":"shell","text":"id"}]}""","""{"steps":[{"cmd":"tap","x":"1","y":2}]}""","""{"steps":[{"cmd":"back","ignored":true}]}""")) {
-            try { ControlWire.batch(JSONObject(raw));fail("invalid command admitted") } catch(_:IllegalArgumentException) {}
+        for(raw in listOf("""[{"kind":"back"},{"kind":"shell","text":"id"}]""","""[{"kind":"tap","x":"1","y":2}]""","""[{"kind":"back","ignored":true}]""")) {
+            try { ControlWire.batch(JSONArray(raw));fail("invalid command admitted") } catch(_:IllegalArgumentException) {}
         }
     }
     @Test fun selectorDoesNotInventAnOrdinal() {
-        val batch=ControlWire.batch(JSONObject("""{"steps":[{"cmd":"touch","by":"text","value":"确认"}]}"""))
+        val batch=ControlWire.batch(JSONArray("""[{"kind":"activate","target":{"selector":{"property":"text","match":{"kind":"exact","value":"确认"}}}}]"""))
         assertNull((batch.actions.single() as Action.Activate).target.ordinal)
     }
     @Test fun speakerWizardRequiresThreeConsistentSamplesAndReview() {

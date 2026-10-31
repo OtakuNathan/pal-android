@@ -12,7 +12,11 @@ class Controller(private val workspace:()->Workspace,private val ui:UiPort=Andro
     suspend fun observe(allWindows:Boolean=false):Frame=gate.withLock { val w=lease();ui.observe(w,allWindows).also { w.checkAlive() } }
     suspend fun query(target:Selector):List<Element> = gate.withLock { val w=lease();matching(ui.observe(w),target).also { w.checkAlive() } }
     suspend fun execute(batch:Batch):BatchReceipt=gate.withLock {
-        val w=lease()
+        val w=try {
+            lease().also { current ->
+                for(action in batch.actions) if(action is Action.Tap) require(action.x<current.viewport.width && action.y<current.viewport.height) { "Point is outside workspace" }
+            }
+        } catch(e:Exception) { throw AdmissionFailure(e.asFault()) }
         val receipts=ArrayList<StepReceipt>(batch.actions.size)
         for(action in batch.actions) {
             var issued=false

@@ -27,7 +27,7 @@ class ControllerTest {
     private fun controller(w:WorkspaceStub,u:UiStub)=Controller({w},u) { System.nanoTime()/1000000 }
     @Test fun leaseLossRejectsBeforeAnyEffect()=runBlocking {
         val w=WorkspaceStub().apply { alive=false };val u=UiStub()
-        try { controller(w,u).execute(Batch.of(listOf(Action.Back)));fail("lease must reject") } catch(e:ControlFailure) { assertEquals(FaultCode.WORKSPACE_LOST,e.code) }
+        try { controller(w,u).execute(Batch.of(listOf(Action.Back)));fail("lease must reject") } catch(e:AdmissionFailure) { assertEquals(FaultCode.WORKSPACE_LOST,e.fault.code) }
         assertEquals(0,w.effects)
     }
     @Test fun ambiguousTargetRequiresExplicitOrdinal()=runBlocking {

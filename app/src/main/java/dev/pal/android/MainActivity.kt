@@ -97,7 +97,7 @@ class MainActivity:Activity() {
             val secret=prefs.getString("token",null) ?: return@button
             val addresses=java.net.NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.inetAddresses.asSequence() }.filter { it is java.net.Inet4Address && !it.isLoopbackAddress }.mapNotNull { it.hostAddress }.toList()
             val ip=addresses.firstOrNull { it.startsWith("100.") } ?: addresses.firstOrNull() ?: "PHONE_IP"
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pal RPC","url = \"http://$ip:8780\"\ntoken = \"$secret\"\n"))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pal RPC","protocol = \"pal.android.v1\"\nurl = \"http://$ip:8780\"\ntoken = \"$secret\"\n"))
         }
         root.label("声音",22f)
         root.addView(Switch(this).apply {

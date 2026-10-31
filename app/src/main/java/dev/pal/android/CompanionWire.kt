@@ -17,7 +17,7 @@ sealed interface CompanionFrame {
     data class Queued(val input:InputId):CompanionFrame
     data class Admitted(val input:InputId):CompanionFrame
     data class Routed(val input:InputId,val endpoint:String):CompanionFrame
-    data class Reply(val request:String,val inputs:Set<InputId>,val status:String,val text:String):CompanionFrame
+    data class Reply(val request:String,val inputs:Set<InputId>,val status:String,val text:String,val truncated:Boolean):CompanionFrame
     data class Notice(val text:String):CompanionFrame
     data class Error(val code:String,val message:String):CompanionFrame
 }
@@ -34,11 +34,11 @@ object CompanionWire {
         require(raw.length<=65536)
         val p=JSONObject(raw);require(p.opt("v")==1) { "Unsupported native channel protocol" }
         val value=when(p.text("type")) {
-            "history"->{ val rows=p.getJSONArray("messages");require(rows.length()<=100);CompanionFrame.History((0 until rows.length()).map { val m=rows.getJSONObject(it);ChatMessage(m.text("id"),Role.valueOf(m.text("role").uppercase()),m.text("text")) }) }
+            "history"->{ val rows=p.getJSONArray("messages");require(rows.length()<=100);CompanionFrame.History((0 until rows.length()).map { val m=rows.getJSONObject(it);ChatMessage(m.text("id"),Role.valueOf(m.text("role").uppercase()),m.text("text"),when(m.text("phase")) { "complete"->InputPhase.COMPLETE;"unknown"->InputPhase.UNKNOWN;else->error("Unknown history phase") }) }) }
             "queued"->CompanionFrame.Queued(p.input())
             "admitted"->CompanionFrame.Admitted(p.input())
             "routed"->CompanionFrame.Routed(p.input(),p.text("endpoint_id"))
-            "reply"->{ val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.Reply(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet(),p.text("status"),p.text("text")) }
+            "reply"->{ val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.Reply(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet(),p.text("status"),p.text("text"),p.getBoolean("truncated")) }
             "notice"->CompanionFrame.Notice(p.text("text"))
             "error"->CompanionFrame.Error(p.text("code"),p.text("message"))
             else->error("Unknown native channel frame")

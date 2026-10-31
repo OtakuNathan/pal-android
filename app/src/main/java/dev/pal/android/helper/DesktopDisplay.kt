@@ -31,8 +31,8 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val publish=Runnable {
         scheduled=false
-        val latest=image;image=null
-        if(latest!=null) try {
+        val latest=image
+        if(latest!=null) {
             if(enabled && !closed) {
                 val stride=latest.planes[0].rowStride/latest.planes[0].pixelStride
                 var buffer=scratch
@@ -43,16 +43,15 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
                 Canvas(preview).drawBitmap(buffer,Rect(0,0,width,height),Rect(0,0,w,h),paint)
                 projection.value=preview;publishedAt=SystemClock.uptimeMillis()
             }
-        } finally { latest.close() }
+        }
     }
     init {
         reader.setOnImageAvailableListener({
             val next=runCatching { reader.acquireLatestImage() }.getOrNull()
-            image?.close();image=null
             if(next!=null) {
-                if(!enabled || closed) next.close() else {
-                    image=next
-                    if(!scheduled) { scheduled=true;queue.postDelayed(publish,maxOf(0,publishedAt+333-SystemClock.uptimeMillis())) }
+                image?.close();image=next
+                if(enabled && !closed && !scheduled) {
+                    scheduled=true;queue.postDelayed(publish,maxOf(0,publishedAt+333-SystemClock.uptimeMillis()))
                 }
             }
         },queue)
@@ -62,8 +61,10 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
     fun preview(enabled:Boolean) {
         if(closed) return
         queue.post {
+            if(this.enabled==enabled) return@post
             this.enabled=enabled
-            if(!enabled) { queue.removeCallbacks(publish);scheduled=false;image?.close();image=null;scratch?.recycle();scratch=null;projection.value=null }
+            if(enabled && image!=null && !scheduled) { scheduled=true;queue.post(publish) }
+            if(!enabled) { queue.removeCallbacks(publish);scheduled=false;scratch?.recycle();scratch=null;projection.value=null }
         }
     }
     fun release()=close()

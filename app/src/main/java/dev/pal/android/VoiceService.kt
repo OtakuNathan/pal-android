@@ -82,8 +82,14 @@ class VoiceService:Service() {
                     val audio=FloatArray(chunks.sumOf { it.size });var offset=0
                     for(chunk in chunks) { chunk.copyInto(audio,offset);offset+=chunk.size }
                     current.value=VoicePhase.Recognizing
-                    if(profile!=null && SpeakerMath.similarity(profiles.extract(audio),profile.embedding.toFloatArray())<.60) {
-                        current.value=VoicePhase.Listening(VoiceOutcome.Rejected("声音与已录入声纹不符"));continue
+                    if(profile!=null) {
+                        val embedding=try { profiles.extract(audio) } catch(e:Exception) {
+                            currentCoroutineContext().ensureActive()
+                            current.value=VoicePhase.Listening(VoiceOutcome.Rejected("本段语音不足以验证声纹"));continue
+                        }
+                        if(SpeakerMath.similarity(embedding,profile.embedding.toFloatArray())<.60) {
+                            current.value=VoicePhase.Listening(VoiceOutcome.Rejected("声音与已录入声纹不符"));continue
+                        }
                     }
                     val text=Whisper.transcribe(whisper,audio,vad).trim();currentCoroutineContext().ensureActive()
                     current.value=if(text.isEmpty()) VoicePhase.Listening(VoiceOutcome.Rejected("没有识别到文字"))

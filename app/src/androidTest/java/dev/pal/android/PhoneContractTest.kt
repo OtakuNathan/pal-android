@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
+import org.json.JSONArray
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class PhoneContractTest {
@@ -22,12 +24,16 @@ class PhoneContractTest {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val server=RpcServer(context,Desktop(context),"instrumentation-token");server.start(5000,false)
         try {
-            val unauth=URL("http://127.0.0.1:8780/devices").openConnection() as HttpURLConnection
+            val unauth=URL("http://127.0.0.1:8780/v1/device").openConnection() as HttpURLConnection
             try { assertEquals(401,unauth.responseCode) } finally { unauth.disconnect() }
-            val read=URL("http://127.0.0.1:8780/devices/_/dump").openConnection() as HttpURLConnection
-            read.requestMethod="POST";read.setRequestProperty("Authorization","Bearer instrumentation-token");read.doOutput=true;read.setFixedLengthStreamingMode(2)
-            read.outputStream.use { it.write("{}".toByteArray()) }
-            try { val result=JSONObject(read.inputStream.bufferedReader().use { it.readText() });assertFalse(result.getBoolean("ok"));assertEquals("NO_HELPER",result.getString("error")) }
+            val descriptor=URL("http://127.0.0.1:8780/v1/device").openConnection() as HttpURLConnection
+            descriptor.setRequestProperty("Authorization","Bearer instrumentation-token")
+            val session=try { JSONObject(descriptor.inputStream.bufferedReader().use { it.readText() }).getString("session") } finally { descriptor.disconnect() }
+            val body=JSONObject().put("v",1).put("id",UUID.randomUUID().toString()).put("session",session).put("operation",JSONObject().put("kind","observe")).toString().toByteArray()
+            val read=URL("http://127.0.0.1:8780/v1/control").openConnection() as HttpURLConnection
+            read.requestMethod="POST";read.setRequestProperty("Authorization","Bearer instrumentation-token");read.doOutput=true;read.setFixedLengthStreamingMode(body.size)
+            read.outputStream.use { it.write(body) }
+            try { val result=JSONObject(read.inputStream.bufferedReader().use { it.readText() });assertEquals("rejected",result.getString("kind"));assertEquals("none",result.getString("effect"));assertEquals("NO_HELPER",result.getJSONObject("fault").getString("code")) }
             finally { read.disconnect() }
         } finally { server.stop() }
     }
@@ -45,7 +51,7 @@ class PhoneContractTest {
         val process=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java).invoke(automation,launcher) as Array<ParcelFileDescriptor>
         ParcelFileDescriptor.AutoCloseOutputStream(process[1]).use { it.write(script.toByteArray());it.flush() }
         var display:DesktopDisplay?=null
-        fun eventually(message:String,condition:()->Boolean) { val end=SystemClock.elapsedRealtime()+15000;while(!condition()) { check(SystemClock.elapsedRealtime()<end) { message };Thread.sleep(50) } }
+        fun eventually(message:String,condition:()->Boolean) { val end=SystemClock.elapsedRealtime()+15000;while(!condition()) { check(SystemClock.elapsedRealtime()<end) { "$message (helper=${HelperProvider.shell!=null}, accessibility=${ControlAccessibilityService.instance!=null})" };Thread.sleep(50) } }
         try {
             eventually("helper/accessibility startup") { HelperProvider.shell!=null && ControlAccessibilityService.instance!=null }
             val owner=HelperProvider.shell!!
@@ -68,7 +74,7 @@ class PhoneContractTest {
             android.util.Log.i("PalPerformance","direct_activity_launch_ns=${SystemClock.elapsedRealtimeNanos()-started}")
             eventually("background app visibility") { runBlocking { controller.observe().packageName==context.packageName } }
             assertTrue(owner.topTask(current.displayId)>=0)
-            val result=runBlocking { controller.execute(ControlWire.batch(JSONObject("""{"steps":[{"cmd":"input","by":"class","value":"android.widget.EditText","text":"你好 Pal"},{"cmd":"touch","by":"text","value":"增加"}]}"""))) }
+            val result=runBlocking { controller.execute(ControlWire.batch(JSONArray("""[{"kind":"write","target":{"selector":{"property":"class","match":{"kind":"exact","value":"android.widget.EditText"}}},"text":"你好 Pal","mode":"replace"},{"kind":"activate","target":{"selector":{"property":"text","match":{"kind":"exact","value":"增加"}}}}]"""))) }
             assertTrue(result.steps.all { it is StepReceipt.Applied })
             val target=Selector(Property.TEXT,TextMatch.Exact("增加"))
             val button=runBlocking { controller.query(target) }.single()

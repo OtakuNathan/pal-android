@@ -13,14 +13,14 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 - `app`：原生 UI、手机 HTTP、后台 display 生命周期、按需预览、本地语音与 ADB bootstrap。
 - `pal-plugin`：独立的 `android_companion` channel。输入排队、Core 接纳、最终回复分别有明确状态；不依赖桌宠服务，也不经 TTY 调试 socket。
 
-后台 display 保持常驻。预览只在桌面页可见时生成，关闭页面后只排空 image，不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
+后台 display 保持常驻。预览只在桌面页可见时生成，始终只持有最新一帧，关闭页面后不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
 
 ## 使用
 
 1. 在 Pal 安装并 attach `pal-plugin/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
 2. APK 设置页填 `ws://<Pal 地址>:8767/v1/channel` 和 channel token，保存连接。该 token 与手机 HTTP RPC token 分开。
 3. 在设置页启用 Pal 无障碍。完成本机无线 ADB 配对；保持系统配对窗口打开，在 Pal 通知内输入配对端口和六位码。自动发现失败时填写连接端口。
-4. 复制手机 RPC 配置到 Pal 的 `data/android_browser/config.toml`。沿用 `android_browser` 原生 plugin 和已有 indirect tool call；HTTP 控制不经过 MCP。
+4. 复制包含 `protocol = "pal.android.v1"` 的手机 RPC 配置到 Pal 的 `data/android_browser/config.toml`。沿用 `android_browser` 原生 plugin 和已有 indirect tool call；HTTP 控制不经过 MCP。
 5. 桌面页只预览。接管暂停自动操作后移出当前任务；交还恢复同一桌面。后台屏不可用时明确拒绝，不切到人的主屏。
 
 Android 11–13 为兼容模式，可能影响主屏焦点；Android 14+ 使用独立焦点。只允许 helper 操作其持有的后台 display。用户的主屏应用不会被静默拉到后台。

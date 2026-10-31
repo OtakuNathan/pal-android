@@ -33,7 +33,7 @@ class HostService:Service() {
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int { chat.connect();return START_STICKY }
     override fun onBind(intent:Intent?):IBinder?=null
-    override fun onDestroy() { instance=null;rpc.stop();chat.close();desktop.close();scope.cancel();super.onDestroy() }
+    override fun onDestroy() { instance=null;rpc.stop();chat.close();desktop.close();runCatching { dev.pal.android.helper.HelperProvider.shell?.shutdown() };scope.cancel();super.onDestroy() }
 }
 class BootReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {

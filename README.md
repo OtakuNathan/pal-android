@@ -14,7 +14,7 @@ Pal 的手机执行宿主与桌宠入口。Pal 负责决策、任务和记忆；
 
 ## 构建
 
-需要 JDK 17、Android SDK 36、CMake 3.22.1 和 Android NDK；CI 使用 Linux x86 与 NDK 28.2.13676358。首版 APK 是 arm64。
+需要 JDK 17、Android SDK 36、CMake 3.22.1 和 Android NDK；CI 使用 Linux x86 与 NDK 28.2.13676358。开发 APK 包含 arm64 与供模拟器使用的 x86_64。
 
 ```sh
 git submodule update --init --recursive

@@ -5,6 +5,7 @@ interface IPalShell {
  void releaseDisplay();
  boolean key(int displayId, int code);
  void launch(int displayId, String packageName, String component);
+ void shutdown();
  int topTask(int displayId);
  void moveTask(int taskId, int displayId);
 }

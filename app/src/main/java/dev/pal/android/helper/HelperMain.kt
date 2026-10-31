@@ -32,6 +32,7 @@ object HelperMain {
                 wm.javaClass.getMethod("setDisplayImePolicy",Int::class.java,Int::class.java).invoke(wm,id,0)
                 return id
             }
+            override fun shutdown() { check();display?.release();display=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
             override fun releaseDisplay() { check(); display?.release();display=null }
             fun own(id:Int) { check();check(display?.display?.displayId==id) }
             override fun key(displayId:Int,code:Int):Boolean {

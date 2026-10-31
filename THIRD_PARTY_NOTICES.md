@@ -9,3 +9,5 @@ Whisper.cpp (ggml-org), MIT: licenses/WHISPER-MIT.txt; exact revision is the ven
 Sherpa-ONNX (k2-fsa), Apache-2.0: licenses/SHERPA-ONNX.txt; AAR v2.0.1, SHA-256 pinned in scripts/fetch_dependencies.py.
 Edge read-aloud protocol adapter Speech.kt is available under LGPL-3.0-only, informed by rany2/edge-tts. See licenses/EDGE-TTS.txt; modified source and relinkable build inputs are supplied in this repository.
 Desktop avatar frontend comes from OtakuNathan/desktop_avatar; see avatar-lock.json and licenses/desktop-avatar for bundled browser dependency notices.
+
+Conscrypt Android 2.7.0 is used on Android 11 for TLS keying-material export (Apache-2.0).

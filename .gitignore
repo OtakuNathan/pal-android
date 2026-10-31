@@ -6,3 +6,7 @@
 
 /app/libs/*.aar
 /model-pack/
+
+**/__pycache__/
+/.pytest_cache/
+/pal-plugin/.pytest_cache/

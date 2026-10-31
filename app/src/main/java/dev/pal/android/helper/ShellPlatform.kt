@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+package dev.pal.android.helper
+
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+
+internal fun Method.call(receiver:Any?,vararg arguments:Any?):Any? = try { invoke(receiver,*arguments) } catch(e:InvocationTargetException) { throw e.targetException }
+
+/** One platform binding per helper process. No emulated Application or private-field writes. */
+@SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+internal class ShellPlatform(val user:Int) {
+    companion object { const val PACKAGE="com.android.shell";const val UID=2000 }
+    val context:Context
+    val displays:DisplayManager
+    val input by lazy { DisplayInput() }
+    val tasks by lazy { TaskService(context,user) }
+    private val windows by lazy { Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").call(null)!! }
+    init {
+        check(Process.myUid()==UID)
+        val threadType=Class.forName("android.app.ActivityThread")
+        val thread=threadType.getMethod("currentActivityThread").call(null) ?: threadType.getMethod("systemMain").call(null)!!
+        val system=threadType.getMethod("getSystemContext").call(thread) as Context
+        context=system.createPackageContext(PACKAGE,0)
+        check(context.packageName==PACKAGE && context.opPackageName==PACKAGE && context.applicationInfo.uid==UID)
+        displays=context.getSystemService(DisplayManager::class.java)
+    }
+    fun isolateIme(display:Int) {
+        if(Build.VERSION.SDK_INT>=31) windows.javaClass.getMethod("setDisplayImePolicy",Int::class.java,Int::class.java).call(windows,display,0)
+        else windows.javaClass.getMethod("setShouldShowIme",Int::class.java,Boolean::class.java).call(windows,display,true)
+    }
+}
+
+@SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+internal class TaskService(private val context:Context,private val user:Int) {
+    private val service=Class.forName("android.app.ActivityTaskManager").getMethod("getService").call(null)!!
+    private val start=service.javaClass.methods.single { it.name=="startActivityAsUser" && it.parameterTypes.size==12 }
+    private val list=service.javaClass.methods.filter { it.name=="getTasks" && it.parameterTypes.size in listOf(1,3,4) }.maxBy { it.parameterTypes.size }
+    private val taskType=Class.forName("android.app.TaskInfo")
+    private val displayField=taskType.getField("displayId")
+    private val taskField=taskType.getField("taskId")
+    private val move=service.javaClass.methods.first { it.name==if(Build.VERSION.SDK_INT>=31) "moveRootTaskToDisplay" else "moveStackToDisplay" }
+    private val stackField=if(Build.VERSION.SDK_INT<31) taskType.getField("stackId") else null
+    private fun tasks(display:Int):List<*> = when(list.parameterTypes.size) {
+        1->list.call(service,100)
+        3->list.call(service,100,false,false)
+        4->list.call(service,100,false,false,display)
+        else->error("Unsupported Android task API")
+    } as List<*>
+    fun launch(display:Int,pkg:String,component:String) {
+        require(display>0)
+        val intent=if(component.isEmpty()) context.packageManager.getLaunchIntentForPackage(pkg) else Intent().setComponent(ComponentName(pkg,component))
+        require(intent!=null && intent.component?.packageName==pkg) { "App has no launchable activity" }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val options=ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()
+        val result=start.call(service,null,ShellPlatform.PACKAGE,null,intent,null,null,null,0,0,null,options,user) as Int
+        check(result in 0..3) { "Android rejected activity launch: $result" }
+    }
+    fun top(display:Int):Int=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display }?.let { taskField.getInt(it) } ?: -1
+    fun move(task:Int,display:Int) {
+        val id=if(stackField==null) task else {
+            val item=tasks(-1).filterNotNull().firstOrNull { taskField.getInt(it)==task } ?: error("Task is no longer available")
+            stackField.getInt(item)
+        }
+        move.call(service,id,display)
+    }
+}

@@ -3,7 +3,7 @@ android {
  namespace = "dev.pal.android"
  compileSdk = 36
  ndkVersion = "28.2.13676358"
- defaultConfig { applicationId = "dev.pal.android"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 30; targetSdk = 36; versionCode = 1; versionName = "0.1.0"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") }; externalNativeBuild { cmake { cppFlags += "-std=c++17" } } }
+ defaultConfig { applicationId = "dev.pal.android"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 30; targetSdk = 36; versionCode = 2; versionName = "0.2.0"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") }; externalNativeBuild { cmake { cppFlags += "-std=c++17" } } }
  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
  signingConfigs {
   getByName("debug") {
@@ -12,17 +12,19 @@ android {
    }
   }
  }
+ testOptions { unitTests.isReturnDefaultValues = true }
  buildFeatures { aidl = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies {
  testImplementation("junit:junit:4.13.2")
+ testImplementation("org.json:json:20250517")
  implementation(files("libs/sherpa-onnx-2.0.1.aar"))
  androidTestImplementation("androidx.test:runner:1.6.2")
  androidTestImplementation("androidx.test.ext:junit:1.2.1")
  implementation(project(":control-sdk"))
  implementation("androidx.core:core-ktx:1.17.0")
- implementation("androidx.webkit:webkit:1.12.1")
+ implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
  implementation("com.squareup.okhttp3:okhttp:4.12.0")
  implementation("org.conscrypt:conscrypt-android:2.7.0")

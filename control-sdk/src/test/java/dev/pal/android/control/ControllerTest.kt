@@ -1,41 +1,53 @@
 package dev.pal.android.control
+
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class ControllerTest {
-    private class Fake:Workspace {
-        override val displayId=10;override val generation=1L;override val width=1080;override val height=1920
-        var launches=0;var alive=true
-        override fun checkAlive() { if(!alive) throw ControlFailure("WORKSPACE_LOST","gone") }
-        override fun launch(packageName:String) { launches++ }
-        override fun home() {}
-        override fun back()=true
+    private class WorkspaceStub:Workspace {
+        override val displayId=DisplayId.background(2)
+        override val epoch=Epoch(1)
+        override val viewport=Viewport(640,960)
+        var alive=true;var effects=0
+        override fun checkAlive() { if(!alive) throw ControlFailure(FaultCode.WORKSPACE_LOST,"lost") }
+        override fun launch(packageName:String) { effects++ }
+        override fun home() { effects++ }
+        override fun back():Boolean { effects++;return true }
+        override fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Long):Boolean { effects++;return true }
     }
-    @Test fun rejectsUnknownStepBeforeEarlierWrite()=runBlocking {
-        val w=Fake();val c=Controller { w }
-        val r=c.execute("batch",JSONObject("""{"steps":[{"cmd":"launch","package":"test"},{"cmd":"shell"}]}"""))
-        assertFalse(r.getBoolean("ok"));assertEquals(0,w.launches)
+    private class UiStub:UiPort {
+        var elements=listOf(Element(0,null,"确认","","button","Button",Rect(0,0,20,20),clickable=true))
+        var reads=0;var failAfter=Int.MAX_VALUE;var clicks=0
+        override fun observe(workspace:Workspace,allWindows:Boolean):Frame { if(++reads>failAfter) error("snapshot unavailable");return Frame("app","Page",workspace.viewport,workspace.epoch,elements) }
+        override fun activate(workspace:Workspace,element:Element):Boolean { clicks++;return true }
+        override fun write(workspace:Workspace,element:Element,text:String)=false
+        override fun changedAt(workspace:Workspace)=0L
     }
-    @Test fun lostWorkspaceNeverExecutes()=runBlocking {
-        val w=Fake().apply { alive=false };val c=Controller { w }
-        val r=c.execute("launch",JSONObject("""{"package":"test"}"""))
-        assertEquals("WORKSPACE_LOST",r.getString("error"));assertEquals(0,w.launches)
+    private fun controller(w:WorkspaceStub,u:UiStub)=Controller({w},u) { System.nanoTime()/1000000 }
+    @Test fun leaseLossRejectsBeforeAnyEffect()=runBlocking {
+        val w=WorkspaceStub().apply { alive=false };val u=UiStub()
+        try { controller(w,u).execute(Batch.of(listOf(Action.Back)));fail("lease must reject") } catch(e:ControlFailure) { assertEquals(FaultCode.WORKSPACE_LOST,e.code) }
+        assertEquals(0,w.effects)
     }
-    @Test fun selectorAndPasswordSemantics() {
-        val n=UiNode(text="secret",desc="secret",id="app:id/name",password=true)
-        assertEquals(1,Selector("id","name").findAll(listOf(n)).size)
-        assertFalse(n.toJson().toString().contains("secret"))
+    @Test fun ambiguousTargetRequiresExplicitOrdinal()=runBlocking {
+        val w=WorkspaceStub();val u=UiStub().apply { elements=elements+elements[0].copy(index=1) }
+        val target=Target(Selector(Property.TEXT,TextMatch.Exact("确认")),waitMs=0)
+        val result=controller(w,u).execute(Batch.of(listOf(Action.Activate(target))))
+        assertEquals(FaultCode.AMBIGUOUS_TARGET,(result.steps.single() as StepReceipt.Rejected).fault.code)
+        assertEquals(0,u.clicks)
+        val explicit=controller(w,u).execute(Batch.of(listOf(Action.Activate(target.copy(ordinal=1)))))
+        assertEquals(StepReceipt.Applied,explicit.steps.single());assertEquals(1,u.clicks)
     }
-    @Test fun partialBatchRetainsCompletedStepsWhenObservationUnavailable()=runBlocking {
-        val c=Controller { Fake() }
-        val r=c.execute("batch",JSONObject("""{"steps":[{"cmd":"back"},{"cmd":"recents"}]}"""))
-        assertTrue(r.getBoolean("ok"))
-        val steps=r.getJSONArray("results")
-        assertTrue(steps.getJSONObject(0).getBoolean("ok"))
-        assertFalse(steps.getJSONObject(1).getBoolean("ok"))
-        assertEquals("UNSUPPORTED_ON_WORKSPACE",steps.getJSONObject(1).getString("error"))
-        assertTrue(r.isNull("screen"));assertFalse(r.isNull("snapshot_error"))
+    @Test fun appliedEffectSurvivesFailedFinalObservation()=runBlocking {
+        val w=WorkspaceStub();val u=UiStub().apply { failAfter=0 }
+        val result=controller(w,u).execute(Batch.of(listOf(Action.Back)))
+        assertEquals(1,w.effects);assertEquals(StepReceipt.Applied,result.steps.single());assertTrue(result.observation is Observation.Unavailable)
+    }
+    @Test fun passwordAppendStopsBeforeWriteAndLaterEffects()=runBlocking {
+        val w=WorkspaceStub();val u=UiStub().apply { elements=listOf(elements[0].copy(editable=true,password=true)) }
+        val target=Target(Selector(Property.TEXT,TextMatch.Exact("确认")),waitMs=0)
+        val result=controller(w,u).execute(Batch.of(listOf(Action.Write(target,"secret",TextMode.APPEND),Action.Back)))
+        assertEquals(1,result.steps.size);assertEquals(0,w.effects);assertTrue(result.steps.single() is StepReceipt.Rejected)
     }
 }

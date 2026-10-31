@@ -39,9 +39,9 @@ class RpcServer(private val context:Context,private val desktop:Desktop,private 
                 val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 val apps=context.packageManager.queryIntentActivities(intent,0).filter { it.activityInfo.packageName!=context.packageName }.map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }.distinctBy { it.first }.sortedBy { it.second }
                 JSONObject().put("ok",true).put("value",JSONArray(apps.map { JSONObject().put("package",it.first).put("label",it.second) }))
-            } else runBlocking { controller.execute(parts[2],args) }
+            } else runBlocking { ControlWire.dispatch(controller,parts[2],args) }
             return response(Response.Status.OK,result)
-        } catch(t:Exception) { return response(Response.Status.BAD_REQUEST,errorResult(t)) }
+        } catch(t:Exception) { return response(Response.Status.BAD_REQUEST,ControlWire.failure(t)) }
         finally { requests.release() }
     }
 }

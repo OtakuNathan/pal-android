@@ -1,68 +1,72 @@
+// SPDX-License-Identifier: MIT
 package dev.pal.android.control
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
-import android.graphics.Path
-import android.graphics.Rect
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import android.view.accessibility.AccessibilityWindowInfo
+import java.util.concurrent.ConcurrentHashMap
 
-/** Transport-independent accessibility owner. Never falls back to the active main window. */
-class ControlAccessibilityService : AccessibilityService() {
-    companion object { @Volatile var instance: ControlAccessibilityService? = null; private set }
-    private val activities=java.util.concurrent.ConcurrentHashMap<Int,Pair<String,String>>()
-    fun activity(display:Int,pkg:String):String = activities[display]?.takeIf { it.first==pkg }?.second.orEmpty()
-    private val changed = java.util.concurrent.ConcurrentHashMap<Int, Long>()
-    override fun onServiceConnected() { instance = this }
-    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+/** Owns Android node handles. They never cross the SDK's value contract. */
+class ControlAccessibilityService:AccessibilityService() {
+    companion object { @Volatile var instance:ControlAccessibilityService?=null;private set }
+    internal data class Capture(val elements:List<Element>,val handles:Map<Int,AccessibilityNodeInfo>,val packageName:String,val truncated:Boolean)
+    private val changes=ConcurrentHashMap<Int,Long>()
+    private val activities=ConcurrentHashMap<Int,Pair<String,String>>()
+    override fun onServiceConnected() { instance=this }
+    override fun onDestroy() { if(instance===this) instance=null;super.onDestroy() }
     override fun onUnbind(intent:android.content.Intent?):Boolean { if(instance===this) instance=null;return super.onUnbind(intent) }
     override fun onInterrupt() {}
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        changed[event.windowId] = android.os.SystemClock.elapsedRealtime()
-        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg=event.packageName?.toString();val cls=event.className?.toString()
-            if(pkg!=null && cls!=null && runCatching { packageManager.getActivityInfo(android.content.ComponentName(pkg,cls),0) }.isSuccess) {
-                val displays=windowsOnAllDisplays
-                for(i in 0 until displays.size()) if(displays.valueAt(i).any { it.id==event.windowId }) activities[displays.keyAt(i)]=pkg to cls
-            }
-        }
+    override fun onAccessibilityEvent(event:AccessibilityEvent) {
+        changes[event.windowId]=android.os.SystemClock.elapsedRealtime()
+        if(event.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg=event.packageName?.toString() ?: return
+        val cls=event.className?.toString() ?: return
+        if(runCatching { packageManager.getActivityInfo(android.content.ComponentName(pkg,cls),0) }.isFailure) return
+        val windows=windowsOnAllDisplays
+        for(i in 0 until windows.size()) if(windows.valueAt(i).any { it.id==event.windowId }) activities[windows.keyAt(i)]=pkg to cls
     }
-    fun changedAt(display: Int): Long = windowsOnAllDisplays[display].orEmpty().maxOfOrNull { changed[it.id] ?: 0L } ?: 0L
-    fun roots(display: Int, all: Boolean = false): Pair<List<UiNode>, Boolean> {
-        var remaining = 10000
-        var truncated = false
-        fun build(n: AccessibilityNodeInfo, depth: Int): UiNode {
-            remaining--
-            val bounds = Rect().also(n::getBoundsInScreen)
-            val children = ArrayList<UiNode>()
-            if (depth < 60) for (i in 0 until n.childCount) {
-                if (remaining <= 0) { truncated = true; break }
-                n.getChild(i)?.let { children.add(build(it, depth + 1)) }
-            } else if (n.childCount > 0) truncated = true
-            return UiNode(text=n.text?.toString().orEmpty(), id=n.viewIdResourceName.orEmpty(),
-                desc=n.contentDescription?.toString().orEmpty(), cls=n.className?.toString().orEmpty(),
-                pkg=n.packageName?.toString().orEmpty(), bounds=Bounds(bounds.left,bounds.top,bounds.right,bounds.bottom),
-                clickable=n.isClickable,longClickable=n.isLongClickable,checkable=n.isCheckable,checked=n.isChecked,
-                enabled=n.isEnabled,focused=n.isFocused,selected=n.isSelected,scrollable=n.isScrollable,
-                editable=n.isEditable,password=n.isPassword,visible=n.isVisibleToUser,children=children,handle=n)
+    internal fun activity(display:DisplayId,pkg:String)=activities[display.value]?.takeIf { it.first==pkg }?.second.orEmpty()
+    internal fun changedAt(display:DisplayId)=windowsOnAllDisplays[display.value].orEmpty().maxOfOrNull { changes[it.id] ?: 0 } ?: 0
+    internal fun capture(display:DisplayId,all:Boolean):Capture {
+        val items=ArrayList<Element>();val handles=HashMap<Int,AccessibilityNodeInfo>();var truncated=false;var pkg=""
+        fun visit(node:AccessibilityNodeInfo,parent:Int?,depth:Int) {
+            if(items.size>=10000 || depth>60) { truncated=true;return }
+            val index=items.size;val r=android.graphics.Rect();node.getBoundsInScreen(r)
+            val password=node.isPassword
+            items+=Element(index,parent,if(password) "[password]" else node.text?.toString().orEmpty(),
+                if(password) "[password]" else node.contentDescription?.toString().orEmpty(),node.viewIdResourceName.orEmpty(),node.className?.toString().orEmpty(),
+                Rect(r.left,r.top,r.right,r.bottom),node.isClickable,node.isEditable,password,node.isScrollable,node.isEnabled,node.isVisibleToUser,node.isChecked)
+            handles[index]=node
+            if(pkg.isEmpty()) pkg=node.packageName?.toString().orEmpty()
+            for(child in 0 until node.childCount) { if(items.size>=10000) { truncated=true;break };node.getChild(child)?.let { visit(it,index,depth+1) } }
         }
-        val roots = ArrayList<UiNode>()
-        for (window in windowsOnAllDisplays[display].orEmpty().sortedByDescending { it.layer }) {
-            if (!all && window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
-            if (remaining <= 0) { truncated = true; break }
-            window.root?.let { roots.add(build(it, 0)) }
+        for(window in windowsOnAllDisplays[display.value].orEmpty().sortedByDescending { it.layer }) {
+            if(!all && window.type!=AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
+            window.root?.let { visit(it,null,0) }
         }
-        return roots to truncated
+        return Capture(items,handles,pkg,truncated)
     }
-    suspend fun gesture(display: Int, path: Path, duration: Long): Boolean = suspendCancellableCoroutine { c ->
-        val gesture = GestureDescription.Builder().setDisplayId(display)
-            .addStroke(GestureDescription.StrokeDescription(path,0,duration)).build()
-        val accepted = dispatchGesture(gesture,object: GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) { if(c.isActive) c.resume(true) }
-            override fun onCancelled(gestureDescription: GestureDescription?) { if(c.isActive) c.resume(false) }
-        },null)
-        if(!accepted && c.isActive) c.resume(false)
+}
+class AndroidUiPort:UiPort {
+    private var capture:ControlAccessibilityService.Capture?=null
+    private var epoch:Epoch?=null
+    private fun service()=ControlAccessibilityService.instance ?: throw ControlFailure(FaultCode.NO_ACCESSIBILITY,"Enable Pal accessibility")
+    override fun observe(workspace:Workspace,allWindows:Boolean):Frame {
+        workspace.checkAlive();val s=service();val current=s.capture(workspace.displayId,allWindows);capture=current;epoch=workspace.epoch
+        return Frame(current.packageName,s.activity(workspace.displayId,current.packageName),workspace.viewport,workspace.epoch,current.elements,current.truncated)
     }
+    private fun handle(w:Workspace,item:Element):AccessibilityNodeInfo {
+        w.checkAlive()
+        if(epoch!=w.epoch) throw ControlFailure(FaultCode.WORKSPACE_LOST,"Node belongs to a different workspace generation")
+        return capture?.handles?.get(item.index)?.takeIf { it.refresh() } ?: throw ControlFailure(FaultCode.NOT_FOUND,"Control disappeared")
+    }
+    override fun activate(workspace:Workspace,element:Element):Boolean {
+        var item=element
+        while(!item.clickable && item.parent!=null) item=capture!!.elements[item.parent!!]
+        return handle(workspace,item).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+    override fun write(workspace:Workspace,element:Element,text:String)=handle(workspace,element).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text) })
+    override fun changedAt(workspace:Workspace)=service().changedAt(workspace.displayId)
 }

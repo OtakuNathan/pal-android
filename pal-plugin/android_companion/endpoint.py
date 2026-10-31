@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import os
+import secrets
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from pathlib import Path
+
+from websockets.legacy.server import serve
+
+from pal.channel.channel_endpoint_queue_base import ChannelEndpointQueueBase
+from pal.channel.contracts import ChannelDeliveryError, ChannelStreamUpdate, ResponseHandle
+from pal.shared import ChannelStreamUpdateKind, EventKind
+
+from .journal import Journal
+from .protocol import Ack, Hello, Input, decode, frame
+from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
+
+
+@dataclass
+class CompanionEndpoint(ChannelEndpointQueueBase):
+    data_root: Path | None = None
+    binding_metadata: dict = field(default_factory=dict)
+    _joins: dict[str, ReplyJoin] = field(default_factory=dict, init=False)
+    _requests: dict[str, str] = field(default_factory=dict, init=False)
+    _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
+    _server: object | None = field(default=None, init=False)
+    _peer: object | None = field(default=None, init=False)
+    _outgoing: asyncio.Queue | None = field(default=None, init=False)
+    _journal: Journal | None = field(default=None, init=False)
+    _token: str = field(default="", init=False, repr=False)
+    _device: str = field(default="", init=False)
+
+    async def start_async(self) -> None:
+        assert self.data_root is not None
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        token_file = self.data_root/"token"
+        if not token_file.exists():
+            token_file.write_text(secrets.token_urlsafe(32)); token_file.chmod(0o600)
+        self._token = token_file.read_text().strip()
+        if len(self._token) < 32:
+            raise ValueError("native companion token is too short")
+        device_file = self.data_root/"device"
+        self._device = device_file.read_text().strip() if device_file.exists() else ""
+        self._journal = Journal(self.data_root/"view.jsonl")
+        self._loop = asyncio.get_running_loop()
+        self._server = await serve(self._connection, self.binding_metadata.get("bind_host", "127.0.0.1"),
+                                   int(self.binding_metadata.get("bind_port", 8767)),
+                                   process_request=self._authorize, max_size=65536, max_queue=16,
+                                   ping_interval=20, ping_timeout=20)
+
+    async def stop_async(self) -> None:
+        if self._server is not None:
+            self._server.close(); await self._server.wait_closed()
+        self._server = None; self._peer = None; self._outgoing = None; self._loop = None
+        self._joins.clear(); self._requests.clear()
+
+    async def _authorize(self, path, headers):
+        if path != "/v1/channel":
+            return HTTPStatus.NOT_FOUND, [], b"unknown channel path"
+        if not hmac.compare_digest(headers.get("Authorization", ""), "Bearer "+self._token):
+            return HTTPStatus.UNAUTHORIZED, [], b"unauthorized"
+        return None
+
+    async def _connection(self, socket, path) -> None:
+        try:
+            hello = decode(await asyncio.wait_for(socket.recv(), 5))
+            if not isinstance(hello, Hello) or self._peer is not None:
+                await socket.close(1008, "one native device owns this endpoint"); return
+            if self._device and hello.device_id != self._device:
+                await socket.close(1008, "device does not own this endpoint"); return
+            if not self._device:
+                self._device = hello.device_id
+                path = self.data_root/"device"; path.write_text(self._device); path.chmod(0o600)
+            self._peer = socket; self._outgoing = asyncio.Queue(maxsize=128)
+            await socket.send(json.dumps(frame("history", messages=self._journal.messages), ensure_ascii=False))
+            for packet in self._journal.pending.values():
+                await socket.send(json.dumps(packet, ensure_ascii=False))
+            async def writer():
+                while True:
+                    packet = await self._outgoing.get()
+                    await socket.send(json.dumps(packet, ensure_ascii=False))
+            task = asyncio.create_task(writer())
+            try:
+                async for raw in socket:
+                    try:
+                        value = decode(raw)
+                        match value:
+                            case Ack(delivery_id=delivery):
+                                self._journal.acknowledge(delivery)
+                            case Input():
+                                self._input(value)
+                            case Hello():
+                                raise ValueError("hello may only open a connection")
+                    except (ValueError, BufferError) as error:
+                        await socket.send(json.dumps(frame("error", code="rejected", message=str(error))))
+            finally:
+                task.cancel(); await asyncio.gather(task, return_exceptions=True)
+        except (ValueError, asyncio.TimeoutError):
+            await socket.close(1008, "invalid native channel handshake")
+        finally:
+            if self._peer is socket:
+                self._peer = None; self._outgoing = None
+
+    def _input(self, value: Input) -> None:
+        if len(self._requests) >= 16 or len(self._journal.pending) >= 96:
+            raise BufferError("native channel input queue is full")
+        request, fresh = self._journal.claim(value)
+        if not fresh:
+            self._publish(frame("queued", input_id=value.input_id, request_id=request, duplicate=True)); return
+        self._requests[request] = value.input_id
+        self._joins[request] = ReplyJoin(inputs={value.input_id})
+        accepted = self.accept_raw({"text": value.text, "request_id": request, "source": value.source.value},
+                                   event_kind=EventKind.USER_MESSAGE, correlation_id=request,
+                                   reply_target={"request_id": request, "device_id": self._device})
+        if accepted is None:
+            self._requests.pop(request); self._joins.pop(request)
+            raise ValueError("native endpoint is not attached")
+        self._publish(frame("queued", input_id=value.input_id, request_id=request, duplicate=False))
+
+    def normalize_raw(self, payload):
+        return {"text": payload["text"], "request_id": payload["request_id"],
+                "session_id": self.endpoint.binding_key, "device_id": self._device}
+
+    def supports_stream_delivery(self) -> bool:
+        return True
+
+    def _schedule(self, operation, *args):
+        if self._loop is None:
+            raise ChannelDeliveryError("native channel is stopped", reason="endpoint_stopped")
+        self._loop.call_soon_threadsafe(operation, *args)
+
+    def send_stream_update(self, response_handle: ResponseHandle, update: ChannelStreamUpdate) -> None:
+        request = str(response_handle.reply_target.get("request_id", ""))
+        self._schedule(self._stream, request, update)
+
+    def _stream(self, request: str, update: ChannelStreamUpdate) -> None:
+        joined = self._joins.get(request)
+        if joined is not None:
+            match update.kind:
+                case ChannelStreamUpdateKind.TEXT_DELTA:
+                    joined.accept(TextDelta(update.text))
+                case ChannelStreamUpdateKind.MESSAGE:
+                    if update.message is not None:
+                        joined.accept(TextDelta(update.message.text))
+                case ChannelStreamUpdateKind.DONE:
+                    joined.accept(SegmentEnd(update.finish_reason or "stop"))
+                case ChannelStreamUpdateKind.ERROR:
+                    joined.accept(StreamFailure(update.error_text))
+                case _:
+                    pass
+            self._complete(request, joined)
+
+    def send_reply(self, response_handle: ResponseHandle, text: str) -> None:
+        request = str(response_handle.reply_target.get("request_id", ""))
+        if request not in self._joins and text.strip():
+            self._schedule(self._publish, frame("notice", text=text))
+        # Known turns join typed stream completion with turn.end, never a timer.
+
+    def send_status(self, response_handle, kind, payload):
+        if kind == "control_catalog":
+            self.apply_control_catalog(payload)
+
+    def on_core_event(self, topic, event):
+        if self._loop is not None and topic in {"turn.start", "turn.end", "turn.input_admitted"}:
+            self._schedule(self._core, topic, dict(event))
+
+    def _core(self, topic: str, event: dict) -> None:
+        if topic == "turn.input_admitted":
+            request = str(event.get("request_id", "")); target = str(event.get("reply_request_id", ""))
+            input_id = self._requests.get(request)
+            if not input_id or event.get("endpoint_id") != self.endpoint.endpoint_id:
+                return
+            if event.get("reply_endpoint_id") != self.endpoint.endpoint_id:
+                self._publish(frame("routed", input_id=input_id, endpoint_id=event.get("reply_endpoint_id", "")))
+                self._requests.pop(request, None); self._joins.pop(request, None); return
+            joined = self._joins.setdefault(target, ReplyJoin())
+            joined.inputs.add(input_id); joined.turn_id = str(event.get("turn_id", ""))
+            self._publish(frame("admitted", input_id=input_id, request_id=target, turn_id=joined.turn_id))
+            return
+        if event.get("endpoint_id") != self.endpoint.endpoint_id:
+            return
+        target = event.get("reply_target")
+        request = str(target.get("request_id", "")) if isinstance(target, dict) else ""
+        joined = self._joins.get(request)
+        if joined is None:
+            return
+        joined.turn_id = str(event.get("turn_id", ""))
+        if topic == "turn.start":
+            for input_id in joined.inputs:
+                self._publish(frame("admitted", input_id=input_id, request_id=request, turn_id=joined.turn_id))
+        else:
+            joined.ended = str(event.get("status", "failed")); self._complete(request, joined)
+
+    def _complete(self, request: str, joined: ReplyJoin):
+        if not joined.ready():
+            return
+        text = joined.final or ""
+        packet = frame("reply", request_id=request, turn_id=joined.turn_id, input_ids=sorted(joined.inputs),
+                       status=joined.ended, text=text)
+        self._publish(packet)
+        self._journal.append({"op": "view", "message": {"id": request, "role": "assistant", "text": text}})
+        joined.emitted = True
+        for source in list(self._requests):
+            if self._requests[source] in joined.inputs:
+                self._requests.pop(source, None); self._joins.pop(source, None)
+        self._joins.pop(request, None)
+
+    def _publish(self, value: dict):
+        packet = self._journal.outgoing(value)
+        if self._outgoing is not None:
+            self._outgoing.put_nowait(packet)
+
+    def inspect_health(self):
+        return {"healthy": self._server is not None, "connected": self._peer is not None,
+                "pending_inputs": len(self._requests), "pending_deliveries": len(self._journal.pending) if self._journal else 0}
+
+    def inspect_auth_state(self):
+        return {"requires_auth": True, "token_present": bool(self._token), "device_bound": bool(self._device)}
+
+    def derive_default_reply_target(self):
+        return {"device_id": self._device} if self._device else {}

@@ -1,80 +1,52 @@
 # Pal Android
 
-Pal 的手机执行宿主与桌宠入口。Pal 负责决策、任务和记忆；APK 提供单个常驻后台桌面、无障碍动作、手机 HTTP RPC、共享桌宠界面和本地语音前端。
+Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、原生聊天界面和本地语音入口。Pal 仍负责决策、任务、记忆和完整对话历史。
 
-## 工程与连接
+当前实现不依赖 desktop_avatar，不包含 WebView、桌宠前端，也不沿用初版从 Mika / Droidline 复制的实现。Android 系统 API 提供显示与输入能力，通用 libADB 仅负责本机提权 bootstrap。
 
-- `control-sdk`：可独立构建的 Android AAR，提供控件树、实时选择器、串行动作批次和执行后快照。无网络和 Pal 会话依赖。
-- `app`：UID 2000 helper、无线调试配对、后台显示、HTTP 服务、原生 WebSocket、WebView 和语音服务。
-- `vendor/whisper.cpp`：锁定提交的原生 Whisper 推理库。Sherpa Android runtime 由脚本按固定摘要下载。
+## 契约与边界
 
-后台桌面使用 Android 的虚拟显示、窗口和输入 API，由本机 shell helper 提供所需权限；不运行 scrcpy 服务端或客户端。
+- `control-sdk`：封闭的 `Action`、`TextMatch`、`StepReceipt`、`Observation` 类型。执行器不接收 JSON；全部动作在产生副作用前完成解析。未知命令、类型错误及多余字段被拒绝。
+- 目标默认必须唯一。多个控件匹配时返回 `AMBIGUOUS_TARGET`，调用者需显式指定 ordinal。坐标受当前后台 viewport 限定。
+- 每个执行批次捕获一次 workspace lease，绑定 display、epoch 与 helper 所有者。一个串行入口覆盖动作、等待和最终观察；人工接管也走该入口。
+- 效果回执区分已执行、未执行和结果不确定；最终观察单独成功或失败。后端不自动重放有副作用的请求。
+- `app`：原生 UI、手机 HTTP、后台 display 生命周期、按需预览、本地语音与 ADB bootstrap。
+- `pal-plugin`：独立的 `android_companion` channel。输入排队、Core 接纳、最终回复分别有明确状态；不依赖桌宠服务，也不经 TTY 调试 socket。
 
-操作链路：Pal `android_browser` 原生插件 → 手机 HTTP → SDK。聊天链路：手机 → 已有 desktop_avatar endpoint → Pal。语音识别与打字进入相同会话，忙时作为插话处理。
+后台 display 保持常驻。预览只在桌面页可见时生成，关闭页面后只排空 image，不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
 
-默认 HTTP 监听 `0.0.0.0:8780`，必须提供 APK 生成的 Bearer token；使用已有 Tailscale 连接。WebView 仅加载 APK 内资源，不持有凭据或独立连接。HTTP 不接受浏览器 Origin，不暴露任意 shell。
+## 使用
 
-## 构建
+1. 在 Pal 安装并 attach `pal-plugin/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
+2. APK 设置页填 `ws://<Pal 地址>:8767/v1/channel` 和 channel token，保存连接。该 token 与手机 HTTP RPC token 分开。
+3. 在设置页启用 Pal 无障碍。完成本机无线 ADB 配对；保持系统配对窗口打开，在 Pal 通知内输入配对端口和六位码。自动发现失败时填写连接端口。
+4. 复制手机 RPC 配置到 Pal 的 `data/android_browser/config.toml`。沿用 `android_browser` 原生 plugin 和已有 indirect tool call；HTTP 控制不经过 MCP。
+5. 桌面页只预览。接管暂停自动操作后移出当前任务；交还恢复同一桌面。后台屏不可用时明确拒绝，不切到人的主屏。
 
-需要 JDK 17、Android SDK 36、CMake 3.22.1 和 Android NDK；CI 使用 Linux x86 与 NDK 28.2.13676358。开发 APK 包含 arm64 与供模拟器使用的 x86_64。
+Android 11–13 为兼容模式，可能影响主屏焦点；Android 14+ 使用独立焦点。只允许 helper 操作其持有的后台 display。用户的主屏应用不会被静默拉到后台。
+
+## 声音与声纹
+
+录音和播报有独立开关，初始均关闭。录音需要麦克风权限；首次开启可先进入声纹 wizard，也可以明确选择不启用声纹过滤。
+
+wizard 录入三段声音，检查样本一致性，展示确认页后才原子保存。取消保留旧声纹。原始音频不持久化；声纹绑定当前 speaker 模型摘要，模型不匹配时要求重新录入。旧版已保存的本机声纹可在 wizard 内显式迁移。
+
+日常唤醒、声纹录入、模型导入共享一个所有权入口。wizard 进入时暂停日常录音；麦克风释放后才能录新样本。后台恢复麦克风受 Android 限制，必要时需打开 APK 开启录音。
+
+模型只在手机处理：KWS → 录音分段 → 可选声纹过滤 → Whisper + Silero → 普通 Pal channel 输入。仅关联到本次语音的实时最终回复可播报；历史回放和工具轮次不触发语音。输入结果不确定时不自动重发。
+
+模型包固定文件：encoder.onnx、decoder.onnx、joiner.onnx、tokens.txt、keywords.txt、ggml-base.bin、silero.bin；声纹另需 speaker.onnx。用 `scripts/pack_models.py` 生成 SHA-256 manifest。导入拒绝未知/重复文件、目录及超过 600 MiB 的包，验证成功才替换旧模型。模型与声纹不入库。
+
+## 构建与验证
+
+JDK 17、SDK 36、NDK 28.2.13676358、CMake 3.22.1。开发 APK 的原生推理库也启用优化。
 
 ```sh
 git submodule update --init --recursive
 python3 scripts/fetch_dependencies.py
-./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug
+./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-APK、AAR、lint 和测试报告由 GitHub Actions 保存为 `pal-android` artifact。CI 在 Android 11、13、16 验证后台显示、中文输入、语义及坐标点击、TLS 和无 helper 时的拒绝行为。私有语音模型不进入 CI；`importedVoiceModelsTranscribeKnownChineseAudio` 在已导入模型的真机执行，未安装模型时显式跳过。Android 权限、焦点与后台行为需要真机验证；编译通过不表示运行中的 Pal 已加载新代码。
+Android 11、13、16 模拟器检查后台执行、主屏焦点、中文输入、手势、接管与交还、按需预览。私有语音模型不上传 CI；装有模型的真机另跑识别验收。新的实现通过验收前，已安装原型继续作为回退。
 
-前端来自 sibling `desktop_avatar`，修改应先落在那里，再运行：
-
-```sh
-python3 scripts/sync_avatar.py ../desktop_avatar
-```
-
-`avatar-lock.json` 记录原始提交及前端改动摘要。导出的资源属于构建输入，不单独维护第二套聊天实现。浏览器依赖许可位于 `licenses/desktop-avatar`。
-
-## 首次使用
-
-1. 安装 APK。在设置页填写已有桌宠的 `ws://<Pal 的 Tailscale 地址>:8765`，保存并启动。
-2. 启用 Pal 无障碍服务；保留其他已启用的服务。
-3. 在系统开发者选项打开无线调试及配对码页面，保持配对窗口打开，下拉通知，在 Pal 通知中输入配对码；mDNS 不可用时输入“配对端口 六位码”（也可分屏填写 APK 的端口与配对码）。首次配对仍需要 Android 授权；之后 APK 用已配对的本机 adbd 启动 helper，并通过 `WRITE_SECURE_SETTINGS` 恢复无线调试。连接端口按缓存、系统属性、mDNS、本机端口探测依次发现；探测仅覆盖回环和本机 Wi-Fi 地址。
-4. 在 APK 复制手机 RPC 配置，保存到 Pal runtime 的 `data/android_browser/config.toml`，文件权限设为 0600。不要把配置或 token 发进模型对话。
-5. 更新并激活 Pal 的 `android_browser` 插件及 desktop_avatar provider。新增 Core 输入归属观察还需要外部重启 Pal host；忙时推迟激活。
-6. 导入语音模型包，允许麦克风，然后点击“开启 Hey Pal”。首次使用和系统阻止自动恢复时，需要从可见界面启动麦克风服务。
-
-Android 11–13 提供后台屏兼容模式，可能影响主屏焦点；Android 14+ 使用独立焦点与不抢主屏的显示标记。后台屏不可用时会拒绝动作，不转向主屏。
-
-桌面页提供实时预览、接管和交还。接管会暂停自动操作，等待当前批次退出后移动当前任务；交还后 Pal 应先重新观察。`home` 回到 Pal 自带桌面，`recents` 在后台屏明确返回不支持。应用拒绝后台启动或需要主屏验证时，不会自动操作系统确认页面。
-
-## 语音模型
-
-模型包包含下列固定文件名，不依赖 Termux：
-
-- `encoder.onnx`、`decoder.onnx`、`joiner.onnx`、`tokens.txt`：现有 Sherpa 中英 KWS 模型。
-- `keywords.txt`：去掉注释后的现有唤醒词列表。
-- `ggml-base.bin`：现有 Whisper base 模型。
-- `silero.bin`：现有 Silero VAD 模型。
-- 可选 `speaker.onnx` 与 `voiceprint.json`：现有 CAM++ 模型和含 `embedding` 的声纹文件。
-
-```sh
-python3 scripts/pack_models.py /path/to/models /path/to/pal-voice.zip
-```
-
-打包脚本生成逐文件 SHA-256 manifest。APK 在私有暂存目录校验后替换模型，拒绝其他文件名及超过 600 MiB 的包。模型、声纹与生成包不入库。导入的声纹启用余弦阈值 0.60；没有声纹时不启用说话人过滤。
-
-本地流程：16 kHz 单声道录音 → KWS → VAD 分段 → 声纹过滤（可选）→ Whisper+Silero → 桌宠消息。云希合成优先，失败后调用系统 TTS；播放时丢弃录音，防止 Pal 听见自己。
-
-手机只朗读关联到本次语音的实时最终回复，不朗读工具片段或历史回放。输入接受回执丢失时不自动再次提交；关联丢失时不猜测朗读对象。断线后的结果不确定时，应查看共享聊天历史再决定是否重新发起。
-
-## 执行约定
-
-`GET /devices` 列出本机；`POST /devices/{id|_}/{dump|find_all|apps|wait_idle|batch}` 接收 JSON，沿用 Pal 插件的 Droidline 参数。
-
-批次最多八个显式动作，遇错停止。返回 `results`、`screen` 和 `snapshot_error`；动作成功后快照失败，仍是已执行动作。HTTP 断线不自动重放，也不保证已开始的批次被取消。每次调用绑定一个桌面生命周期，helper 更换或人工接管会拒绝后续动作。
-
-控件树仅包含应用通过无障碍公开的内容。节点和深度有上限，截断显式标记；不可见、回收列表和自绘画布可能缺失，滚动后重新观察。没有需要模型恢复的差分链。
-
-## 源码许可
-
-本项目原创代码采用 [MIT](LICENSE)；单独声明的第三方代码及其派生文件保留各自许可。Droidline 的 MIT、Mika 中复用代码的 Apache-2.0、Whisper 的 MIT、Sherpa 的 Apache-2.0，以及 Edge TTS 协议适配的 LGPLv3 见 `THIRD_PARTY_NOTICES.md` 和 `licenses`。完整修改源码与构建入口随仓库提供。
+原创代码采用 [MIT](LICENSE)；通用依赖及独立声明文件保留各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

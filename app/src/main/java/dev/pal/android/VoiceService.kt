@@ -1,107 +1,96 @@
+// SPDX-License-Identifier: MIT
 package dev.pal.android
 
 import android.app.*
 import android.content.Intent
-import android.media.*
+import android.content.pm.PackageManager
 import android.os.*
 import androidx.core.app.ServiceCompat
 import com.k2fsa.sherpa.onnx.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import kotlin.math.sqrt
 
-/** Local KWS -> energy VAD -> optional speaker gate -> Whisper, with no host audio. */
 class VoiceService:Service() {
-    companion object { @Volatile var state="Stopped";private set }
+    companion object {
+        private val current=MutableStateFlow<VoicePhase>(VoicePhase.Disabled)
+        val phase=current.asStateFlow()
+    }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
-    @Volatile private var recorder:AudioRecord?=null
+    @Volatile private var microphone:Microphone?=null
     override fun onCreate() {
         super.onCreate()
-        val notification=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Hey Pal is listening")
+        val notice=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Pal：正在等待唤醒")
             .setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
-        ServiceCompat.startForeground(this,2,notification,if(Build.VERSION.SDK_INT>=30) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        scope.launch { try { listen() } catch(t:Exception) { if(t is CancellationException) throw t;currentCoroutineContext().ensureActive();state="Voice failed: ${t.message ?: t.javaClass.simpleName}";stopSelf() } }
+        ServiceCompat.startForeground(this,2,notice,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        scope.launch {
+            try { AudioOwnership.use(AudioOwner.INPUT) { listen() } }
+            catch(e:Exception) { if(e is CancellationException) throw e;current.value=VoicePhase.Failed(e.message ?: "录音不可用");stopSelf() }
+        }
     }
     override fun onBind(intent:Intent?):IBinder?=null
     private suspend fun listen() {
-        check(checkSelfPermission("android.permission.RECORD_AUDIO")==android.content.pm.PackageManager.PERMISSION_GRANTED) { "Grant microphone permission to enable Hey Pal" }
-        val cleanup=ArrayDeque<() -> Unit>()
+        val policy=VoiceSettings(this).read()
+        check(policy.recording) { "声音录入已关闭" }
+        check(checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) { "请允许麦克风权限" }
+        current.value=VoicePhase.Preparing
+        val files=File(filesDir,"models")
+        fun model(name:String)=File(files,name).also { require(it.isFile) { "缺少语音模型：$name" } }.path
+        val cleanup=ArrayDeque<()->Unit>()
         try {
-        val dir=File(filesDir,"models")
-        fun path(name:String)=File(dir,name).also { require(it.isFile) { "Import voice models first: $name missing" } }.path
-        for(name in listOf("encoder.onnx","decoder.onnx","joiner.onnx","tokens.txt","keywords.txt","ggml-base.bin","silero.bin")) path(name)
-        val kws=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(
-            transducer=OnlineTransducerModelConfig(encoder=path("encoder.onnx"),decoder=path("decoder.onnx"),joiner=path("joiner.onnx")),
-            tokens=path("tokens.txt"),numThreads=2),keywordsFile=path("keywords.txt"),maxActivePaths=4,keywordsScore=1.0f,keywordsThreshold=0.25f,numTrailingBlanks=1))
-        cleanup.addFirst { kws.release() }
-        val stream=kws.createStream()
-        cleanup.addFirst { stream.release() }
-        val whisper=Whisper.open(path("ggml-base.bin"));cleanup.addFirst { Whisper.close(whisper) };require(whisper!=0L) { "Whisper model failed to load" }
-        val vad=path("silero.bin")
-        val profileFile=File(dir,"voiceprint.json")
-        val profile=if(profileFile.isFile) org.json.JSONObject(profileFile.readText()).getJSONArray("embedding") else null
-        val extractor=if(profile!=null) SpeakerEmbeddingExtractor(config=SpeakerEmbeddingExtractorConfig(model=path("speaker.onnx"),numThreads=2)) else null
-        if(extractor!=null) cleanup.addFirst { extractor.release() }
-        if(profile!=null) require(profile.length()==extractor!!.dim()) { "Voiceprint model dimension mismatch" }
-        val record=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(16000,AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)))
-        cleanup.addFirst { runCatching { record.stop() };record.release() }
-        recorder=record
-        require(record.state==AudioRecord.STATE_INITIALIZED) { "Microphone unavailable" }
-        val frame=ShortArray(480)
-        val pre=ArrayDeque<FloatArray>()
-        var utterance:ArrayList<FloatArray>?=null
-        var armedAt=0L;var spoken=0;var silent=0;var noise=100.0
-            record.startRecording();state="Listening for Hey Pal"
+            val profiles=SpeakerProfiles(this)
+            val profile=when(val speaker=policy.speaker) { SpeakerPolicy.Off->null;is SpeakerPolicy.Enrolled->profiles.load(speaker.profileId) }
+            val kws=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(
+                transducer=OnlineTransducerModelConfig(encoder=model("encoder.onnx"),decoder=model("decoder.onnx"),joiner=model("joiner.onnx")),tokens=model("tokens.txt"),numThreads=2),
+                keywordsFile=model("keywords.txt"),maxActivePaths=4,keywordsScore=1f,keywordsThreshold=.25f,numTrailingBlanks=1))
+            cleanup.addFirst { kws.release() }
+            val stream=kws.createStream();cleanup.addFirst { stream.release() }
+            val whisper=Whisper.open(model("ggml-base.bin"));require(whisper!=0L) { "Whisper 模型加载失败" };cleanup.addFirst { Whisper.close(whisper) }
+            val vad=model("silero.bin")
+            val mic=Microphone();microphone=mic;cleanup.addFirst { mic.close() };mic.start()
+            current.value=VoicePhase.Listening()
+            val buffer=ShortArray(480);var recording:ArrayList<FloatArray>?=null;val lead=ArrayDeque<FloatArray>()
+            var began=0L;var speech=0;var quiet=0;var noise=100.0
             while(currentCoroutineContext().isActive) {
-                val n=record.read(frame,0,frame.size,AudioRecord.READ_BLOCKING)
-                if(n<=0) throw IllegalStateException("Microphone read failed")
-                val chat=HostService.instance?.chat
-                if(chat?.isSpeaking()==true) { utterance=null;pre.clear();kws.reset(stream);continue }
-                val floats=FloatArray(n) { frame[it]/32768f }
-                val rms=sqrt(frame.take(n).sumOf { it.toDouble()*it }/n)
-                if(utterance==null) {
-                    stream.acceptWaveform(floats,16000)
+                val count=mic.read(buffer);currentCoroutineContext().ensureActive()
+                val channel=HostService.instance?.chat
+                if(channel?.isSpeaking()==true) { recording=null;lead.clear();kws.reset(stream);continue }
+                val samples=FloatArray(count) { buffer[it]/32768f }
+                val rms=sqrt((0 until count).sumOf { buffer[it].toDouble()*buffer[it] }/count)
+                if(recording==null) {
+                    stream.acceptWaveform(samples,16000)
                     while(kws.isReady(stream)) kws.decode(stream)
                     if(kws.getResult(stream).keyword.isNotEmpty()) {
-                        kws.reset(stream);utterance=ArrayList();armedAt=SystemClock.elapsedRealtime();spoken=0;silent=0;pre.clear();state="Speak now"
+                        kws.reset(stream);recording=ArrayList();lead.clear();speech=0;quiet=0;began=SystemClock.elapsedRealtime();current.value=VoicePhase.Capturing
                     }
+                    continue
+                }
+                lead.addLast(samples);while(lead.size>10) lead.removeFirst()
+                if(rms>maxOf(380.0,noise*2.5)) {
+                    if(speech==0) { recording.addAll(lead);lead.clear() } else recording.add(samples)
+                    speech++;quiet=0
                 } else {
-                    val active=rms>maxOf(380.0,noise*2.5)
-                    pre.addLast(floats);while(pre.size>10) pre.removeFirst()
-                    if(active) { if(spoken==0) { utterance.addAll(pre);pre.clear() } else utterance.add(floats);spoken++;silent=0 }
-                    else { if(spoken>0) utterance.add(floats);silent++;noise=.98*noise+.02*rms }
-                    val elapsed=SystemClock.elapsedRealtime()-armedAt
-                    if((spoken>=12 && silent>=30) || elapsed>=30000 || (spoken==0 && elapsed>=8000)) {
-                        val chunks=utterance;utterance=null
-                        if(spoken>=12) {
-                            state="Recognizing"
-                            val samples=FloatArray(chunks.sumOf { it.size });var offset=0
-                            for(chunk in chunks) { chunk.copyInto(samples,offset);offset+=chunk.size }
-                            var accepted=true
-                            if(extractor!=null && profile!=null) {
-                                val speakerStream=extractor.createStream()
-                                try {
-                                    speakerStream.acceptWaveform(samples,16000);speakerStream.inputFinished()
-                                    accepted=extractor.isReady(speakerStream)
-                                    if(accepted) {
-                                        val embedding=extractor.compute(speakerStream)
-                                        var dot=0.0;var aa=0.0;var bb=0.0
-                                        for(i in embedding.indices) { val a=embedding[i].toDouble();val b=profile.getDouble(i);dot+=a*b;aa+=a*a;bb+=b*b }
-                                        accepted=aa>0 && bb>0 && dot/sqrt(aa*bb)>=0.60
-                                    }
-                                } finally { speakerStream.release() }
-                            }
-                            val text=if(accepted) Whisper.transcribe(whisper,samples,vad).trim() else ""
-                            state=if(!accepted) "Speaker not recognized; listening for Hey Pal"
-                                else if(text.isEmpty()) "No speech recognized; listening for Hey Pal"
-                                else if(chat?.voice(text)==true) "Sent to Pal" else "Offline: speech was not sent"
-                        }
-                        kws.reset(stream);pre.clear()
+                    if(speech>0) recording.add(samples)
+                    quiet++;noise=.98*noise+.02*rms
+                }
+                val elapsed=SystemClock.elapsedRealtime()-began
+                if((speech>=12 && quiet>=30) || elapsed>=30000 || (speech==0 && elapsed>=8000)) {
+                    val chunks=recording;recording=null;lead.clear();kws.reset(stream)
+                    if(speech<12) { current.value=VoicePhase.Listening(VoiceOutcome.Rejected("未录到完整语音"));continue }
+                    val audio=FloatArray(chunks.sumOf { it.size });var offset=0
+                    for(chunk in chunks) { chunk.copyInto(audio,offset);offset+=chunk.size }
+                    current.value=VoicePhase.Recognizing
+                    if(profile!=null && SpeakerMath.similarity(profiles.extract(audio),profile.embedding.toFloatArray())<.60) {
+                        current.value=VoicePhase.Listening(VoiceOutcome.Rejected("声音与已录入声纹不符"));continue
                     }
+                    val text=Whisper.transcribe(whisper,audio,vad).trim();currentCoroutineContext().ensureActive()
+                    current.value=if(text.isEmpty()) VoicePhase.Listening(VoiceOutcome.Rejected("没有识别到文字"))
+                        else if(channel?.voice(text)==true) VoicePhase.Listening(VoiceOutcome.Submitted) else VoicePhase.Listening(VoiceOutcome.Rejected("channel 未连接，本段语音未发送"))
                 }
             }
-        } finally { recorder=null;for(close in cleanup) runCatching(close) }
+        } finally { microphone=null;for(close in cleanup) runCatching(close) }
     }
-    override fun onDestroy() { if(!state.startsWith("Voice failed:")) state="Stopped";scope.cancel();runCatching { recorder?.stop() };super.onDestroy() }
+    override fun onDestroy() { scope.cancel();microphone?.interrupt();if(current.value !is VoicePhase.Failed) current.value=VoicePhase.Disabled;super.onDestroy() }
 }

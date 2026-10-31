@@ -28,8 +28,8 @@ class HostService:Service() {
         scope.launch { while(isActive) {
             try { Bootstrap(this@HostService).restore();desktop.ensure();PairingNotification.clear(this@HostService);health=if(Build.VERSION.SDK_INT>=34) "Desktop ready" else "Compatibility mode: main-screen focus may change" }
             catch(t:Exception) { if(t is CancellationException) throw t;health=t.message ?: "Desktop unavailable" }
-            if(dev.pal.android.helper.HelperProvider.shell==null) {
-                runCatching { dev.pal.android.adb.NsdAdbServiceFinder(this@HostService).findPorts("_adb-tls-pairing._tcp.",2000).firstOrNull() }
+            if(dev.pal.android.helper.HelperProvider.shell==null && prefs.getLong("pairing.expires",0)>System.currentTimeMillis()) {
+                runCatching { Bootstrap(this@HostService).discoverPorts("_adb-tls-pairing._tcp.",2000).firstOrNull() }
                     .getOrNull()?.let { PairingNotification.show(this@HostService,it) }
             }
             delay(3000)
@@ -41,7 +41,7 @@ class HostService:Service() {
             val port=intent.getIntExtra("port",0);val code=intent.getStringExtra("code").orEmpty()
             intent.removeExtra("code")
             if(port in 1..65535 && code.matches(Regex("[0-9]{6}"))) scope.launch {
-                try { Bootstrap(this@HostService).pair(port,code);PairingNotification.clear(this@HostService);health="Paired" }
+                try { Bootstrap(this@HostService).pair(port,code);PairingNotification.clear(this@HostService);getSharedPreferences("pal",0).edit().remove("pairing.expires").apply();health="Paired" }
                 catch(t:Exception) { if(t is CancellationException) throw t;health="Pairing failed; reopen pairing code and retry" }
             }
         }

@@ -1,10 +1,4 @@
 {
-  "droidline": {
-    "repository": "https://github.com/KnifeLemon/Droidline",
-    "commit": "2f5ef0a0013dcca7a3e5824d5a736f6184a695c8"
-  },
-  "mika": {
-    "repository": "https://github.com/wangzan101/Mika",
-    "commit": "768de53f1c7bcab75ed39f08625448008b5d27a5"
-  }
+  "libadb_android": {"repository":"https://github.com/MuntashirAkon/libadb-android","version":"3.1.1","license":"Apache-2.0 option"},
+  "spake2_android": {"repository":"https://github.com/MuntashirAkon/spake2-java","version":"2.2.1"}
 }

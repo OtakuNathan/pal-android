@@ -10,6 +10,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - run: PYTHONPATH=pal-plugin python -m pytest -q pal-plugin/tests
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

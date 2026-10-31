@@ -1,0 +1,12 @@
+plugin_id = "android_companion"
+entrypoint = "android_companion.plugin"
+version = "0.1.0"
+enabled_by_default = true
+lifecycle_protocol = "raii.v1"
+module_id = "android_companion"
+requires_plugins = []
+requires_ports = ["channel:provider_manager"]
+reload_modules = ["android_companion"]
+
+[channel]
+endpoint_types = ["android_companion"]

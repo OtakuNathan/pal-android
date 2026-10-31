@@ -51,6 +51,6 @@ object HelperMain {
         val info=platform.context.packageManager.resolveContentProvider(authority,0) ?: error("Owner provider is missing")
         check(info.packageName==pkg && info.applicationInfo.uid==uid)
         val request=Bundle().apply { putString("nonce",nonce);putBinder("shell",service.asBinder()) }
-        return platform.context.contentResolver.call(authority,"attach",null,request)
+        return ShellProviderGateway(platform).attach(authority,request)
     }
 }

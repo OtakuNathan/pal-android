@@ -98,8 +98,8 @@ class MainActivity:Activity() {
             if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),1)
         }
         root.button("启用无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        root.button("无线调试设置") { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-        root.addView(TextView(this).apply { text="在系统打开配对码窗口后，下拉通知，在 Pal 通知中输入配对码。也可分屏填写下面的端口和配对码。" })
+        root.button("无线调试设置") { PairingNotification.show(this);startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+        root.addView(TextView(this).apply { text="在系统打开配对码窗口后，下拉通知，在 Pal 通知中输入配对码；未自动发现时输入“端口 配对码”。也可分屏填写下面的端口和配对码。" })
         val port=EditText(this).apply { hint="本机无线调试配对端口";inputType=2 };root.addView(port)
         val code=EditText(this).apply { hint="配对码";inputType=2 };root.addView(code)
         val status=TextView(this);root.addView(status)

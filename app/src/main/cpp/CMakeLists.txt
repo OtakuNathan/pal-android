@@ -1,12 +1,16 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(pal_voice LANGUAGES C CXX)
+# Java/Kotlin remains debuggable; unoptimized ggml makes a six-second utterance
+# take minutes. Keep native symbols while optimizing development inference.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Native inference build type" FORCE)
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-set(GGML_CPU_AARCH64 OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(../../../../vendor/whisper.cpp whisper)
 add_library(pal_voice SHARED voice.cpp)

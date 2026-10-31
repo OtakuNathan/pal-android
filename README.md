@@ -22,7 +22,7 @@ python3 scripts/fetch_dependencies.py
 ./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug
 ```
 
-APK、AAR、lint 和 SDK 测试报告由 GitHub Actions 保存为 `pal-android` artifact。Android 权限、焦点与后台行为需要真机验证；编译通过不表示运行中的 Pal 已加载新代码。
+APK、AAR、lint 和测试报告由 GitHub Actions 保存为 `pal-android` artifact。CI 在 Android 11、13、16 验证后台显示、中文输入、语义及坐标点击、TLS 和无 helper 时的拒绝行为。私有语音模型不进入 CI；`importedVoiceModelsTranscribeKnownChineseAudio` 在已导入模型的真机执行，未安装模型时显式跳过。Android 权限、焦点与后台行为需要真机验证；编译通过不表示运行中的 Pal 已加载新代码。
 
 前端来自 sibling `desktop_avatar`，修改应先落在那里，再运行：
 

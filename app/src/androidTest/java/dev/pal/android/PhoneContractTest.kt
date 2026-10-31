@@ -118,7 +118,7 @@ class PhoneContractTest {
             shell("settings put secure enabled_accessibility_services '$previous'")
         }
     }
-    @Test fun importedVoiceModelsTranscribeKnownChineseAudio() {
+    @Test(timeout=30000) fun importedVoiceModelsTranscribeKnownChineseAudio() {
         val instrument=InstrumentationRegistry.getInstrumentation()
         val models=java.io.File(instrument.targetContext.filesDir,"models")
         org.junit.Assume.assumeTrue("Private voice models are installed only for device acceptance",java.io.File(models,"ggml-base.bin").isFile)

@@ -1,5 +1,7 @@
 # Third-party sources
 
+Pal Android original code is licensed under MIT (LICENSE; packaged as licenses/PAL-MIT.txt in the APK and META-INF/LICENSE-PAL.txt in the SDK AAR). Separately identified third-party code and adaptations retain the licenses listed below.
+
 Control tree and selectors: KnifeLemon/Droidline v0.1.12, MIT (licenses/DROIDLINE-MIT.txt).
 Wireless ADB and shell context: Mika, Apache-2.0 (licenses/MIKA-APACHE-2.0.txt).
 ShellContext retains the scrcpy/Genymobile and Romain Vimont copyright notice.

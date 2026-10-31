@@ -75,4 +75,4 @@ python3 scripts/pack_models.py /path/to/models /path/to/pal-voice.zip
 
 ## 源码许可
 
-新代码采用 Apache-2.0；提取或适配的文件保留各自许可。Droidline 的 MIT、Mika/scrcpy 的 Apache-2.0、Whisper 的 MIT、Sherpa 的 Apache-2.0，以及 Edge TTS 协议适配的 LGPLv3 见 `THIRD_PARTY_NOTICES.md` 和 `licenses`。完整修改源码与构建入口随仓库提供。
+本项目原创代码采用 [MIT](LICENSE)；单独声明的第三方代码及其派生文件保留各自许可。Droidline 的 MIT、Mika/scrcpy 的 Apache-2.0、Whisper 的 MIT、Sherpa 的 Apache-2.0，以及 Edge TTS 协议适配的 LGPLv3 见 `THIRD_PARTY_NOTICES.md` 和 `licenses`。完整修改源码与构建入口随仓库提供。

@@ -34,7 +34,7 @@ jobs:
               env.write(f'PAL_ANDROID_SIGNING_FILE={p}\n')
           PYKEY
       - run: python3 scripts/fetch_dependencies.py
-      - run: ./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug --stacktrace
+      - run: ./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
       - name: Print lint diagnostics
         if: failure()
         run: cat app/build/reports/lint-results-debug.txt
@@ -44,6 +44,7 @@ jobs:
           name: pal-android
           path: |
             app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
             control-sdk/build/outputs/aar/*.aar
             app/build/reports/lint-results-debug.*
             control-sdk/build/test-results/**/*.xml

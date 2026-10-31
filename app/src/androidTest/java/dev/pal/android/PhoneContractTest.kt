@@ -118,6 +118,29 @@ class PhoneContractTest {
             shell("settings put secure enabled_accessibility_services '$previous'")
         }
     }
+    @Test fun importedVoiceModelsTranscribeKnownChineseAudio() {
+        val instrument=InstrumentationRegistry.getInstrumentation()
+        val models=java.io.File(instrument.targetContext.filesDir,"models")
+        org.junit.Assume.assumeTrue("Private voice models are installed only for device acceptance",java.io.File(models,"ggml-base.bin").isFile)
+        val bytes=instrument.context.assets.open("voice-fixture.wav").use { it.readBytes() }
+        val buffer=java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var offset=12;var samples=FloatArray(0)
+        while(offset+8<=bytes.size) {
+            val name=String(bytes,offset,4,Charsets.US_ASCII);val size=buffer.getInt(offset+4)
+            require(size>=0 && offset+8+size<=bytes.size)
+            if(name=="data") {
+                samples=FloatArray(size/2) { buffer.getShort(offset+8+it*2)/32768f };break
+            }
+            offset+=8+size+(size%2)
+        }
+        require(samples.isNotEmpty())
+        val handle=Whisper.open(java.io.File(models,"ggml-base.bin").path)
+        assertTrue(handle!=0L)
+        try {
+            val text=Whisper.transcribe(handle,samples,java.io.File(models,"silero.bin").path)
+            assertTrue("Known Chinese fixture was not transcribed: $text",text.contains("手机") || text.contains("手機"))
+        } finally { Whisper.close(handle) }
+    }
     @Test fun setupActivityCanOpenWithoutPairedDeviceOrModels() {
         val instrument=InstrumentationRegistry.getInstrumentation()
         val activity=instrument.startActivitySync(Intent(instrument.targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

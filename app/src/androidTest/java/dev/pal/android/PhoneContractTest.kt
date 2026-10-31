@@ -72,13 +72,38 @@ class PhoneContractTest {
             val owner=dev.pal.android.helper.HelperProvider.shell!!
             display=dev.pal.android.helper.AgentDisplay(owner,640,960,240)
             assertTrue(display.displayId>0)
-            owner.launch(display.displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity")
+            val mainFocus=dev.pal.android.control.ControlAccessibilityService.instance!!.windowsOnAllDisplays[0].orEmpty().firstOrNull { it.isFocused }?.id
+            owner.launch(display.displayId,context.packageName,"dev.pal.android.ControlFixtureActivity")
             val service=dev.pal.android.control.ControlAccessibilityService.instance!!
             while(service.roots(display.displayId).first.none { it.pkg==context.packageName }) {
                 check(android.os.SystemClock.elapsedRealtime()<until) { "Virtual workspace is absent from accessibility windows" };Thread.sleep(100)
             }
             assertTrue(service.roots(display.displayId).first.any { it.pkg==context.packageName })
             assertEquals(640,display.width);assertEquals(960,display.height)
+            val current=display
+            val controller=dev.pal.android.control.Controller {
+                object:dev.pal.android.control.Workspace {
+                    override val displayId=current.displayId
+                    override val generation=1L
+                    override val width=640
+                    override val height=960
+                    override fun checkAlive() { check(owner.asBinder().isBinderAlive) }
+                    override fun launch(packageName:String) { owner.launch(displayId,packageName,"") }
+                    override fun home() {}
+                    override fun back()=owner.key(displayId,android.view.KeyEvent.KEYCODE_BACK)
+                    override fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,duration:Long)=owner.gesture(displayId,x1,y1,x2,y2,duration)
+                }
+            }
+            val input=kotlinx.coroutines.runBlocking { controller.execute("batch",JSONObject("""{"steps":[{"cmd":"input","by":"class","value":"android.widget.EditText","text":"你好 Pal"},{"cmd":"touch","by":"text","value":"增加"}]}""")) }
+            assertTrue(input.toString(),input.getJSONArray("results").getJSONObject(0).getBoolean("ok"))
+            assertTrue(input.toString(),input.getJSONArray("results").getJSONObject(1).getBoolean("ok"))
+            val button=dev.pal.android.control.Selector("text","增加").findAll(service.roots(current.displayId).first).single()
+            val tap=kotlinx.coroutines.runBlocking { controller.execute("batch",JSONObject().put("steps",org.json.JSONArray().put(JSONObject().put("cmd","tap").put("x",button.bounds.cx).put("y",button.bounds.cy)))) }
+            assertTrue(tap.toString(),tap.getJSONArray("results").getJSONObject(0).getBoolean("ok"))
+            assertTrue(tap.toString(),tap.getJSONObject("screen").getJSONArray("tree").toString().contains("你好 Pal"))
+            assertTrue(dev.pal.android.control.Selector("text","2").findAll(service.roots(current.displayId).first).isNotEmpty())
+            if(android.os.Build.VERSION.SDK_INT>=34 && mainFocus!=null)
+                assertTrue("Background input stole physical display focus",service.windowsOnAllDisplays[0].orEmpty().any { it.id==mainFocus && it.isFocused })
         } finally {
             display?.release()
             runCatching { dev.pal.android.helper.HelperProvider.shell?.shutdown() }

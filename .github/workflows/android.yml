@@ -26,10 +26,12 @@ jobs:
         run: |
           python3 - <<'PYKEY'
           import os,base64,pathlib
-          p=pathlib.Path.home()/'.android/debug.keystore'
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'pal-debug.keystore'
           p.parent.mkdir(parents=True,exist_ok=True)
           p.write_bytes(base64.b64decode(os.environ['PAL_ANDROID_KEYSTORE']))
           p.chmod(0o600)
+          with open(os.environ['GITHUB_ENV'],'a') as env:
+              env.write(f'PAL_ANDROID_SIGNING_FILE={p}\n')
           PYKEY
       - run: python3 scripts/fetch_dependencies.py
       - run: ./gradlew :control-sdk:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug --stacktrace

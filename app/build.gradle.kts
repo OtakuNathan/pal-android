@@ -5,6 +5,13 @@ android {
  ndkVersion = "28.2.13676358"
  defaultConfig { applicationId = "dev.pal.android"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 30; targetSdk = 36; versionCode = 1; versionName = "0.1.0"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") }; externalNativeBuild { cmake { cppFlags += "-std=c++17" } } }
  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+ signingConfigs {
+  getByName("debug") {
+   System.getenv("PAL_ANDROID_SIGNING_FILE")?.let { path ->
+    storeFile = file(path);storePassword = "android";keyAlias = "androiddebugkey";keyPassword = "android"
+   }
+  }
+ }
  buildFeatures { aidl = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

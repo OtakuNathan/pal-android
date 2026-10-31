@@ -100,11 +100,35 @@ object HelperMain {
                 atm.javaClass.getMethod("moveRootTaskToDisplay",Int::class.java,Int::class.java).invoke(atm,taskId,displayId)
             }
         }
-        val response=context.contentResolver.call(Uri.parse("content://$pkg.helper"),"attach",null,Bundle().apply {
-            putString("nonce",nonce);putBinder("shell",service)
-        }) ?: return
+        val response=try { handoff(pkg,uid,nonce,service) } catch(t:Throwable) {
+            android.util.Log.e("PalHelper","Provider handoff failed",t);return
+        } ?: return
         val owner=response.getBinder("owner") ?: return
         owner.linkToDeath({ service.display?.release(); kotlin.system.exitProcess(0) },0)
         Looper.loop()
+    }
+    private fun handoff(pkg:String,uid:Int,nonce:String,service:IPalShell):Bundle? {
+        // A system Context's ContentResolver attributes calls to android/uid1000.
+        // Use the shell-attributed provider path, as Mika does, for uid2000.
+        val am=Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
+        val lease=Binder();val authority="$pkg.helper";val user=uid/100000
+        val holder=am.javaClass.getMethod("getContentProviderExternal",String::class.java,Int::class.java,IBinder::class.java,String::class.java)
+            .invoke(am,authority,user,lease,"PalHelper") ?: return null
+        try {
+            val info=holder.javaClass.getField("info").get(holder) as android.content.pm.ProviderInfo
+            check(info.packageName==pkg && info.applicationInfo.uid==uid)
+            val provider=holder.javaClass.getField("provider").get(holder)!!
+            val extras=Bundle().apply { putString("nonce",nonce);putBinder("shell",service.asBinder()) }
+            if(Build.VERSION.SDK_INT>=31) {
+                val method=provider.javaClass.methods.first { it.name=="call" && it.parameterTypes.size==5 && it.parameterTypes[0]==android.content.AttributionSource::class.java }
+                val caller=android.content.AttributionSource.Builder(2000).setPackageName("com.android.shell").build()
+                return method.invoke(provider,caller,authority,"attach",null,extras) as Bundle?
+            }
+            val method=provider.javaClass.methods.first { it.name=="call" && it.parameterTypes[0]==String::class.java && it.parameterTypes.size in 5..6 }
+            return (if(method.parameterTypes.size==6) method.invoke(provider,"com.android.shell",null,authority,"attach",null,extras)
+                else method.invoke(provider,"com.android.shell",authority,"attach",null,extras)) as Bundle?
+        } finally {
+            am.javaClass.getMethod("removeContentProviderExternalAsUser",String::class.java,IBinder::class.java,Int::class.java).invoke(am,authority,lease,user)
+        }
     }
 }

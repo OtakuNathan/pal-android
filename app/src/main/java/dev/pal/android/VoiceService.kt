@@ -20,7 +20,7 @@ class VoiceService:Service() {
         val notification=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Hey Pal is listening")
             .setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
         ServiceCompat.startForeground(this,2,notification,if(Build.VERSION.SDK_INT>=30) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        scope.launch { try { listen() } catch(t:Exception) { if(t is CancellationException) throw t;state=t.message ?: "Voice failed";stopSelf() } }
+        scope.launch { try { listen() } catch(t:Exception) { if(t is CancellationException) throw t;currentCoroutineContext().ensureActive();state=t.message ?: "Voice failed";stopSelf() } }
     }
     override fun onBind(intent:Intent?):IBinder?=null
     private suspend fun listen() {
@@ -82,7 +82,7 @@ class VoiceService:Service() {
                             if(extractor!=null && profile!=null) {
                                 val speakerStream=extractor.createStream()
                                 try {
-                                    speakerStream.acceptWaveform(samples,16000)
+                                    speakerStream.acceptWaveform(samples,16000);speakerStream.inputFinished()
                                     accepted=extractor.isReady(speakerStream)
                                     if(accepted) {
                                         val embedding=extractor.compute(speakerStream)
@@ -101,5 +101,5 @@ class VoiceService:Service() {
             }
         } finally { recorder=null;for(close in cleanup) runCatching(close) }
     }
-    override fun onDestroy() { scope.cancel();runCatching { recorder?.stop() };super.onDestroy() }
+    override fun onDestroy() { state="Stopped";scope.cancel();runCatching { recorder?.stop() };super.onDestroy() }
 }

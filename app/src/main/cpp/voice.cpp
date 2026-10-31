@@ -1,7 +1,9 @@
 #include <jni.h>
 #include <string>
+#include <android/log.h>
 #include "whisper.h"
 extern "C" JNIEXPORT jlong JNICALL Java_dev_pal_android_Whisper_open(JNIEnv *e,jobject,jstring path) {
+ whisper_log_set([](ggml_log_level,const char *text,void *) { __android_log_write(ANDROID_LOG_INFO,"PalWhisper",text); },nullptr);
  auto p=e->GetStringUTFChars(path,nullptr);auto params=whisper_context_default_params();params.use_gpu=false;
  auto ctx=whisper_init_from_file_with_params(p,params);e->ReleaseStringUTFChars(path,p);return reinterpret_cast<jlong>(ctx);
 }
@@ -13,6 +15,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_pal_android_Whisper_transcribe(JNI
  auto model=e->GetStringUTFChars(vad,nullptr);p.vad=true;p.vad_model_path=model;
  auto input=e->GetFloatArrayElements(samples,nullptr);int result=whisper_full(ctx,p,input,e->GetArrayLength(samples));
  e->ReleaseFloatArrayElements(samples,input,JNI_ABORT);e->ReleaseStringUTFChars(vad,model);
+ if(result!=0) { e->ThrowNew(e->FindClass("java/lang/IllegalStateException"),"Whisper inference failed");return nullptr; }
  std::string text;if(result==0) for(int i=0;i<whisper_full_n_segments(ctx);i++) text+=whisper_full_get_segment_text(ctx,i);
  return e->NewStringUTF(text.c_str());
 }

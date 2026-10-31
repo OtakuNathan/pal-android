@@ -19,7 +19,7 @@ Pal 的手机执行宿主与桌宠入口。Pal 负责决策、任务和记忆；
 ```sh
 git submodule update --init --recursive
 python3 scripts/fetch_dependencies.py
-./gradlew :control-sdk:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug
+./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:lintDebug
 ```
 
 APK、AAR、lint 和 SDK 测试报告由 GitHub Actions 保存为 `pal-android` artifact。Android 权限、焦点与后台行为需要真机验证；编译通过不表示运行中的 Pal 已加载新代码。

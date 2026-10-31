@@ -26,10 +26,17 @@ object HelperMain {
                 var flags=(1 shl 0) or (1 shl 3) or (1 shl 6) or (1 shl 7) or (1 shl 8)
                 if(Build.VERSION.SDK_INT>=33) flags=flags or (1 shl 10) or (1 shl 11) or (1 shl 12) or (1 shl 13)
                 if(Build.VERSION.SDK_INT>=34) flags=flags or (1 shl 14) or (1 shl 16)
-                display=context.getSystemService(DisplayManager::class.java).createVirtualDisplay("Pal desktop",width,height,dpi,surface,flags)
+                val manager=DisplayManager::class.java.getDeclaredConstructor(android.content.Context::class.java).apply { isAccessible=true }.newInstance(context)
+                display=manager.createVirtualDisplay("Pal desktop",width,height,dpi,surface,flags)
                 val id=display!!.display.displayId
                 val wm=Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
-                wm.javaClass.getMethod("setDisplayImePolicy",Int::class.java,Int::class.java).invoke(wm,id,0)
+                try {
+                    if(Build.VERSION.SDK_INT>=31) wm.javaClass.getMethod("setDisplayImePolicy",Int::class.java,Int::class.java).invoke(wm,id,0)
+                    else wm.javaClass.getMethod("setShouldShowIme",Int::class.java,Boolean::class.java).invoke(wm,id,true)
+                } catch(t:Throwable) {
+                    if(Build.VERSION.SDK_INT>=34) { display?.release();display=null;throw t }
+                    android.util.Log.w("PalHelper","IME isolation unavailable in compatibility mode",t)
+                }
                 return id
             }
             override fun shutdown() { check();display?.release();display=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
@@ -81,7 +88,11 @@ object HelperMain {
                 val intent=if(component.isEmpty()) context.packageManager.getLaunchIntentForPackage(packageName)
                     else Intent().setComponent(android.content.ComponentName(packageName,component))
                 require(intent!=null) { "App has no launchable activity" }
-                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),ActivityOptions.makeBasic().apply { launchDisplayId=displayId }.toBundle())
+                val componentName=intent.component?.flattenToString() ?: error("No resolved activity")
+                val process=ProcessBuilder("/system/bin/am","start","--display",displayId.toString(),"-n",componentName).redirectErrorStream(true).start()
+                if(!process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS)) { process.destroyForcibly();error("Activity launch timed out") }
+                val output=process.inputStream.bufferedReader().readText()
+                check(process.exitValue()==0 && !output.contains("Error:")) { output.take(4096) }
             }
             override fun topTask(displayId:Int):Int {
                 check();require(displayId==0 || displayId==display?.display?.displayId)

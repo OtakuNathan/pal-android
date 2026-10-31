@@ -37,7 +37,7 @@ class RpcServer(private val context:Context,private val desktop:Desktop,private 
             val args=JSONObject(if(size==0) "{}" else String(bytes,Charsets.UTF_8))
             val result=if(parts[2]=="apps") {
                 val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val apps=context.packageManager.queryIntentActivities(intent,0).map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }.distinctBy { it.first }.sortedBy { it.second }
+                val apps=context.packageManager.queryIntentActivities(intent,0).filter { it.activityInfo.packageName!=context.packageName }.map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }.distinctBy { it.first }.sortedBy { it.second }
                 JSONObject().put("ok",true).put("value",JSONArray(apps.map { JSONObject().put("package",it.first).put("label",it.second) }))
             } else runBlocking { controller.execute(parts[2],args) }
             return response(Response.Status.OK,result)

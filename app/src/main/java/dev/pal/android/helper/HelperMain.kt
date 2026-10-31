@@ -35,6 +35,35 @@ object HelperMain {
             override fun shutdown() { check();display?.release();display=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
             override fun releaseDisplay() { check(); display?.release();display=null }
             fun own(id:Int) { check();check(display?.display?.displayId==id) }
+            override fun gesture(displayId:Int,x1:Int,y1:Int,x2:Int,y2:Int,duration:Long):Boolean {
+                own(displayId);require(duration in 1..2000)
+                val type=runCatching { Class.forName("android.hardware.input.InputManagerGlobal") }.getOrElse { Class.forName("android.hardware.input.InputManager") }
+                val manager=type.getMethod("getInstance").invoke(null)
+                val inject=type.getMethod("injectInputEvent",InputEvent::class.java,Int::class.java)
+                val down=SystemClock.uptimeMillis()
+                fun event(action:Int,x:Float,y:Float):Boolean {
+                    val motion=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0)
+                    try {
+                        motion.source=InputDevice.SOURCE_TOUCHSCREEN
+                        InputEvent::class.java.getMethod("setDisplayId",Int::class.java).invoke(motion,displayId)
+                        return inject.invoke(manager,motion,0) as Boolean
+                    } finally { motion.recycle() }
+                }
+                if(!event(MotionEvent.ACTION_DOWN,x1.toFloat(),y1.toFloat())) return false
+                var completed=true
+                try {
+                    val count=maxOf(2,(duration/16).toInt())
+                    for(i in 1 until count) {
+                        val fraction=i.toFloat()/count
+                        val target=down+duration*i/count
+                        val wait=target-SystemClock.uptimeMillis();if(wait>0) Thread.sleep(wait)
+                        val ease=fraction*fraction*(3-2*fraction)
+                        if(!event(MotionEvent.ACTION_MOVE,x1+(x2-x1)*ease,y1+(y2-y1)*ease)) { completed=false;break }
+                    }
+                    val wait=down+duration-SystemClock.uptimeMillis();if(wait>0) Thread.sleep(wait)
+                } finally { completed=event(MotionEvent.ACTION_UP,x2.toFloat(),y2.toFloat()) && completed }
+                return completed
+            }
             override fun key(displayId:Int,code:Int):Boolean {
                 own(displayId);require(code==KeyEvent.KEYCODE_BACK)
                 val type=runCatching { Class.forName("android.hardware.input.InputManagerGlobal") }.getOrElse { Class.forName("android.hardware.input.InputManager") }

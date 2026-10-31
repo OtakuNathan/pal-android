@@ -52,7 +52,7 @@ class HostService:Service() {
 }
 class BootReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
-        if(intent.action==Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("pal",0).getBoolean("enabled",false))
+        if(intent.action in setOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED) && context.getSharedPreferences("pal",0).getBoolean("enabled",false))
             runCatching { context.startForegroundService(Intent(context,HostService::class.java)) }
     }
 }

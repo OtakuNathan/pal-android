@@ -19,6 +19,7 @@ interface Workspace {
     fun checkAlive()
     fun launch(packageName: String)
     fun home()
+    fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,duration:Long):Boolean = throw ControlFailure("GESTURE_UNSUPPORTED","Workspace has no scoped input driver")
     fun back(): Boolean
 }
 
@@ -103,6 +104,7 @@ class Controller(private val workspace: () -> Workspace) {
             "input" -> {
                 val n=Matcher.editableTarget(target(w,p)); val handle=n.handle as AccessibilityNodeInfo
                 if(!handle.refresh()) throw ControlFailure("STALE_TARGET","Input control disappeared")
+                if(n.password && p.optBoolean("append")) throw ControlFailure("INPUT_UNSUPPORTED","Cannot append to an unreadable password; replace it explicitly")
                 val wanted=(if(p.optBoolean("append")) handle.text?.toString().orEmpty() else "")+p.getString("text")
                 if(!handle.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,wanted)
@@ -127,7 +129,11 @@ class Controller(private val workspace: () -> Workspace) {
                         else -> throw ControlFailure("BAD_ARGS","Unsupported swipe direction")
                     }
                 }
-                if(!service().gesture(w.displayId,path,if(cmd=="tap") 50 else p.optLong("ms",300).coerceIn(100,2000)))
+                val measure=android.graphics.PathMeasure(path,false)
+                val start=FloatArray(2);val end=FloatArray(2)
+                if(cmd=="tap") { start[0]=p.getInt("x").toFloat();start[1]=p.getInt("y").toFloat();start.copyInto(end) }
+                else { measure.getPosTan(0f,start,null);measure.getPosTan(measure.length,end,null) }
+                if(!w.gesture(start[0].toInt(),start[1].toInt(),end[0].toInt(),end[1].toInt(),if(cmd=="tap") 50 else p.optLong("ms",300).coerceIn(100,2000)))
                     throw ControlFailure("ACTION_REJECTED","Gesture cancelled or rejected")
             }
             else -> throw ControlFailure("UNKNOWN_CMD",cmd)

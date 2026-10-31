@@ -35,12 +35,14 @@ class Desktop(private val context:Context) {
             }
             override fun launch(packageName:String) {
                 checkAlive()
+                if(packageName==context.packageName) { home();return }
                 val main=ControlAccessibilityService.instance?.windowsOnAllDisplays?.get(0).orEmpty()
                 if(packageName!=context.packageName && main.any { it.root?.packageName?.toString()==packageName })
                     throw ControlFailure("APP_ON_MAIN_SCREEN","App is visible on the human screen; close or explicitly hand it over")
                 owner.launch(displayId,packageName,"")
             }
             override fun home() { checkAlive();owner.launch(displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity") }
+            override fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,duration:Long):Boolean { checkAlive();return owner.gesture(displayId,x1,y1,x2,y2,duration) }
             override fun back():Boolean { checkAlive();return owner.key(displayId,android.view.KeyEvent.KEYCODE_BACK) }
         }
     }

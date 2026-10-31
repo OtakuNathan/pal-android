@@ -74,4 +74,8 @@ interface UiPort {
     fun write(workspace:Workspace,element:Element,text:String):Boolean
     fun changedAt(workspace:Workspace):Long
 }
-fun Throwable.asFault():Fault = if(this is ControlFailure) Fault(code,message.orEmpty()) else Fault(FaultCode.EXECUTION_FAILED,message ?: javaClass.simpleName)
+fun Throwable.asFault():Fault = when(this) {
+    is ControlFailure->Fault(code,message.orEmpty())
+    is IllegalArgumentException->Fault(FaultCode.BAD_ARGS,message.orEmpty())
+    else->Fault(FaultCode.EXECUTION_FAILED,message ?: javaClass.simpleName)
+}

@@ -30,6 +30,12 @@ class ControllerTest {
         try { controller(w,u).execute(Batch.of(listOf(Action.Back)));fail("lease must reject") } catch(e:AdmissionFailure) { assertEquals(FaultCode.WORKSPACE_LOST,e.fault.code) }
         assertEquals(0,w.effects)
     }
+    @Test fun invalidLateCoordinateRejectsTheWholeBatch()=runBlocking {
+        val w=WorkspaceStub();val u=UiStub()
+        try { controller(w,u).execute(Batch.of(listOf(Action.Back,Action.Tap(640,10))));fail("point must reject") }
+        catch(e:AdmissionFailure) { assertEquals(FaultCode.BAD_ARGS,e.fault.code) }
+        assertEquals(0,w.effects)
+    }
     @Test fun ambiguousTargetRequiresExplicitOrdinal()=runBlocking {
         val w=WorkspaceStub();val u=UiStub().apply { elements=elements+elements[0].copy(index=1) }
         val target=Target(Selector(Property.TEXT,TextMatch.Exact("确认")),waitMs=0)

@@ -23,7 +23,9 @@ object AndroidAdb {
 
     // 设备端导出时不带 context;TLS 1.3 里空 context 与不带 context 的结果相同(RFC 8446 §7.5)
     val exporter = KeyingMaterialExporter { socket, label, length ->
-        SSLSockets.exportKeyingMaterial(socket, label, ByteArray(0), length) ?: throw SSLException("keying material export failed")
+        (if (Build.VERSION.SDK_INT >= 31) SSLSockets.exportKeyingMaterial(socket, label, ByteArray(0), length)
+        else org.conscrypt.Conscrypt.exportKeyingMaterial(socket, label, ByteArray(0), length))
+            ?: throw SSLException("keying material export failed")
     }
 
     fun keyStore(context: Context): AdbKeyStore =
@@ -31,7 +33,7 @@ object AndroidAdb {
 
     fun identity(context: Context): AdbIdentity = AdbIdentity.loadOrCreate(keyStore(context), "mika@${Build.MODEL}")
 
-    fun tls(identity: AdbIdentity) = AdbTls(identity, exporter)
+    fun tls(identity: AdbIdentity) = AdbTls(identity, exporter, if (Build.VERSION.SDK_INT >= 31) null else org.conscrypt.Conscrypt.newProvider())
 
     /** 删除钥匙(「解除配对」用);设备那边的授权记录要由用户在系统设置里撤销。 */
     fun forget(context: Context) {

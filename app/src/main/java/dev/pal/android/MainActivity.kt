@@ -20,8 +20,6 @@ class MainActivity:Activity() {
     private lateinit var content:FrameLayout
     private var web:WebView?=null
     private val handler=Handler(Looper.getMainLooper())
-    private var handedTask=-1
-    private var handedDisplay=-1
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -72,8 +70,8 @@ class MainActivity:Activity() {
                 runCatching { host.rpc.controller.barrier {
                     val shell=HelperProvider.shell ?: error("Helper unavailable")
                     val display=host.desktop.display ?: error("Desktop unavailable")
-                    handedDisplay=display.displayId;handedTask=shell.topTask(handedDisplay)
-                    require(handedTask>=0);shell.moveTask(handedTask,0)
+                    host.desktop.handedDisplay=display.displayId;host.desktop.handedTask=shell.topTask(host.desktop.handedDisplay)
+                    require(host.desktop.handedTask>=0);shell.moveTask(host.desktop.handedTask,0)
                 } }.onFailure { withContext(Dispatchers.Main) { status.text=it.message } }
             }
         }
@@ -81,7 +79,7 @@ class MainActivity:Activity() {
             val host=HostService.instance ?: return@button
             scope.launch(Dispatchers.IO) {
                 runCatching { host.rpc.controller.barrier {
-                    if(handedTask>=0) { require(host.desktop.display?.displayId==handedDisplay);HelperProvider.shell!!.moveTask(handedTask,handedDisplay);handedTask=-1 }
+                    if(host.desktop.handedTask>=0) { require(host.desktop.display?.displayId==host.desktop.handedDisplay);HelperProvider.shell!!.moveTask(host.desktop.handedTask,host.desktop.handedDisplay);host.desktop.handedTask=-1 }
                     host.desktop.resume()
                 } }.onFailure { withContext(Dispatchers.Main) { status.text=it.message } }
             }
@@ -95,7 +93,7 @@ class MainActivity:Activity() {
         val url=EditText(this).apply { hint="Desktop avatar WebSocket URL";setText(prefs.getString("chat_url",""));isSingleLine=true };root.addView(url)
         root.button("保存连接并启动 Pal") {
             val parsed=Uri.parse(url.text.toString().trim())
-            if(parsed.scheme !in setOf("ws","wss") || parsed.host.isNullOrEmpty() || parsed.userInfo!=null) { Toast.makeText(this,"Use ws://host:port or wss://host",Toast.LENGTH_LONG).show();return@button }
+            if(parsed.scheme !in setOf("ws","wss") || parsed.host.isNullOrEmpty() || parsed.userInfo!=null || runCatching { okhttp3.Request.Builder().url(url.text.toString().trim()).build() }.isFailure) { Toast.makeText(this,"Use ws://host:port or wss://host",Toast.LENGTH_LONG).show();return@button }
             prefs.edit().putString("chat_url",url.text.toString().trim()).apply();startHost()
             if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),1)
         }
@@ -118,7 +116,7 @@ class MainActivity:Activity() {
             Toast.makeText(this,"Copied; save in Pal android_browser config.toml",Toast.LENGTH_LONG).show()
         }
         root.button("导入语音模型包") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE),10) }
-        root.button("开启 Hey Pal") { startHost();if(checkSelfPermission("android.permission.RECORD_AUDIO")!=0) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"),2) else startForegroundService(Intent(this,VoiceService::class.java)) }
+        root.button("开启 Hey Pal") { startHost();if(checkSelfPermission("android.permission.RECORD_AUDIO")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"),2) else startForegroundService(Intent(this,VoiceService::class.java)) }
         root.button("关闭 Hey Pal") { stopService(Intent(this,VoiceService::class.java));HostService.instance?.chat?.stopSpeech() }
         root.button("停止 Pal") { prefs.edit().putBoolean("enabled",false).apply();stopService(Intent(this,VoiceService::class.java));stopService(Intent(this,HostService::class.java)) }
         val update=object:Runnable { override fun run() { status.text="${HostService.instance?.health ?: "Stopped"}\nVoice: ${VoiceService.state}";handler.postDelayed(this,1000) } };handler.post(update)

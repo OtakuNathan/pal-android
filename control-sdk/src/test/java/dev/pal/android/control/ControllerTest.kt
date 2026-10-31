@@ -28,4 +28,14 @@ class ControllerTest {
         assertEquals(1,Selector("id","name").findAll(listOf(n)).size)
         assertFalse(n.toJson().toString().contains("secret"))
     }
+    @Test fun partialBatchRetainsCompletedStepsWhenObservationUnavailable()=runBlocking {
+        val c=Controller { Fake() }
+        val r=c.execute("batch",JSONObject("""{"steps":[{"cmd":"back"},{"cmd":"recents"}]}"""))
+        assertTrue(r.getBoolean("ok"))
+        val steps=r.getJSONArray("results")
+        assertTrue(steps.getJSONObject(0).getBoolean("ok"))
+        assertFalse(steps.getJSONObject(1).getBoolean("ok"))
+        assertEquals("UNSUPPORTED_ON_WORKSPACE",steps.getJSONObject(1).getString("error"))
+        assertTrue(r.isNull("screen"));assertFalse(r.isNull("snapshot_error"))
+    }
 }

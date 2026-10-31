@@ -19,6 +19,7 @@ object HelperMain {
         val service=object:IPalShell.Stub() {
             var display:VirtualDisplay?=null
             fun check() { check(Binder.getCallingUid()==uid) }
+            @android.annotation.SuppressLint("WrongConstant") // Includes AOSP shell-only display flags.
             override fun createDisplay(surface:Surface,width:Int,height:Int,dpi:Int):Int {
                 check(); require(width in 320..2400 && height in 320..4000 && dpi in 120..640)
                 display?.release()

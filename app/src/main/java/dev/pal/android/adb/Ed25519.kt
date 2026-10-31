@@ -63,10 +63,10 @@ internal class EdPoint private constructor(
     override fun hashCode(): Int = encode().contentHashCode()
 
     companion object {
-        val P: BigInteger = BigInteger.TWO.pow(255) - BigInteger.valueOf(19)
+        val P: BigInteger = BigInteger.valueOf(2).pow(255) - BigInteger.valueOf(19)
         /** 素数阶子群的阶。 */
-        val L: BigInteger = BigInteger.TWO.pow(252) + BigInteger("27742317777372353535851937790883648493")
-        private val TWO = BigInteger.TWO
+        val L: BigInteger = BigInteger.valueOf(2).pow(252) + BigInteger("27742317777372353535851937790883648493")
+        private val TWO = BigInteger.valueOf(2)
         private val D: BigInteger = (BigInteger.valueOf(-121665) * BigInteger.valueOf(121666).modInverse(P)).mod(P)
         private val D2 = D * TWO % P
         private val SQRT_M1: BigInteger = TWO.modPow((P - BigInteger.ONE).shiftRight(2), P)

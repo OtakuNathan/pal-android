@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Edge read-aloud protocol adapter, informed by rany2/edge-tts; see licenses/EDGE-TTS.txt.
 package dev.pal.android
 
 import android.content.Context

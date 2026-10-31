@@ -17,6 +17,7 @@ class ControlAccessibilityService : AccessibilityService() {
     private val changed = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     override fun onServiceConnected() { instance = this }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+    override fun onUnbind(intent:android.content.Intent?):Boolean { if(instance===this) instance=null;return super.onUnbind(intent) }
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         changed[event.windowId] = android.os.SystemClock.elapsedRealtime()

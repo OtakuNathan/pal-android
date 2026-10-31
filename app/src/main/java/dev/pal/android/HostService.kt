@@ -26,12 +26,27 @@ class HostService:Service() {
         desktop=Desktop(this);chat=ChatConnection(this,scope)
         rpc=RpcServer(this,desktop,token);rpc.start(5000,false)
         scope.launch { while(isActive) {
-            try { Bootstrap(this@HostService).restore();desktop.ensure();health=if(Build.VERSION.SDK_INT>=34) "Desktop ready" else "Compatibility mode: main-screen focus may change" }
+            try { Bootstrap(this@HostService).restore();desktop.ensure();PairingNotification.clear(this@HostService);health=if(Build.VERSION.SDK_INT>=34) "Desktop ready" else "Compatibility mode: main-screen focus may change" }
             catch(t:Exception) { if(t is CancellationException) throw t;health=t.message ?: "Desktop unavailable" }
-            delay(10000)
+            if(dev.pal.android.helper.HelperProvider.shell==null) {
+                runCatching { dev.pal.android.adb.NsdAdbServiceFinder(this@HostService).findPorts("_adb-tls-pairing._tcp.",2000).firstOrNull() }
+                    .getOrNull()?.let { PairingNotification.show(this@HostService,it) }
+            }
+            delay(3000)
         } }
     }
-    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int { chat.connect();return START_STICKY }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        chat.connect()
+        if(intent?.action=="pal.PAIR") {
+            val port=intent.getIntExtra("port",0);val code=intent.getStringExtra("code").orEmpty()
+            intent.removeExtra("code")
+            if(port in 1..65535 && code.matches(Regex("[0-9]{6}"))) scope.launch {
+                try { Bootstrap(this@HostService).pair(port,code);PairingNotification.clear(this@HostService);health="Paired" }
+                catch(t:Exception) { if(t is CancellationException) throw t;health="Pairing failed; reopen pairing code and retry" }
+            }
+        }
+        return START_STICKY
+    }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onDestroy() { instance=null;rpc.stop();chat.close();desktop.close();runCatching { dev.pal.android.helper.HelperProvider.shell?.shutdown() };scope.cancel();super.onDestroy() }
 }

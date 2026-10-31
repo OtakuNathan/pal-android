@@ -99,6 +99,7 @@ class MainActivity:Activity() {
         }
         root.button("启用无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         root.button("无线调试设置") { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+        root.addView(TextView(this).apply { text="在系统打开配对码窗口后，下拉通知，在 Pal 通知中输入配对码。也可分屏填写下面的端口和配对码。" })
         val port=EditText(this).apply { hint="本机无线调试配对端口";inputType=2 };root.addView(port)
         val code=EditText(this).apply { hint="配对码";inputType=2 };root.addView(code)
         val status=TextView(this);root.addView(status)
@@ -117,9 +118,10 @@ class MainActivity:Activity() {
         }
         root.button("导入语音模型包") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE),10) }
         root.button("开启 Hey Pal") { startHost();if(checkSelfPermission("android.permission.RECORD_AUDIO")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"),2) else startForegroundService(Intent(this,VoiceService::class.java)) }
+        root.button("测试语音播放") { HostService.instance?.chat?.testSpeech() }
         root.button("关闭 Hey Pal") { stopService(Intent(this,VoiceService::class.java));HostService.instance?.chat?.stopSpeech() }
         root.button("停止 Pal") { prefs.edit().putBoolean("enabled",false).apply();stopService(Intent(this,VoiceService::class.java));stopService(Intent(this,HostService::class.java)) }
-        val update=object:Runnable { override fun run() { status.text="${HostService.instance?.health ?: "Stopped"}\nVoice: ${VoiceService.state}";handler.postDelayed(this,1000) } };handler.post(update)
+        val update=object:Runnable { override fun run() { status.text="${HostService.instance?.health ?: "Stopped"}\nVoice: ${VoiceService.state}\nSpeech: ${HostService.instance?.chat?.speechEngine().orEmpty()}";handler.postDelayed(this,1000) } };handler.post(update)
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)

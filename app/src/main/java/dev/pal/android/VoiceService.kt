@@ -25,27 +25,33 @@ class VoiceService:Service() {
     override fun onBind(intent:Intent?):IBinder?=null
     private suspend fun listen() {
         check(checkSelfPermission("android.permission.RECORD_AUDIO")==android.content.pm.PackageManager.PERMISSION_GRANTED) { "Grant microphone permission to enable Hey Pal" }
+        val cleanup=ArrayDeque<() -> Unit>()
+        try {
         val dir=File(filesDir,"models")
         fun path(name:String)=File(dir,name).also { require(it.isFile) { "Import voice models first: $name missing" } }.path
+        for(name in listOf("encoder.onnx","decoder.onnx","joiner.onnx","tokens.txt","keywords.txt","ggml-base.bin","silero.bin")) path(name)
         val kws=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(
             transducer=OnlineTransducerModelConfig(encoder=path("encoder.onnx"),decoder=path("decoder.onnx"),joiner=path("joiner.onnx")),
             tokens=path("tokens.txt"),numThreads=2),keywordsFile=path("keywords.txt"),maxActivePaths=4,keywordsScore=1.0f,keywordsThreshold=0.25f,numTrailingBlanks=1))
+        cleanup.addFirst { kws.release() }
         val stream=kws.createStream()
-        val whisper=Whisper.open(path("ggml-base.bin"));require(whisper!=0L) { "Whisper model failed to load" }
+        cleanup.addFirst { stream.release() }
+        val whisper=Whisper.open(path("ggml-base.bin"));cleanup.addFirst { Whisper.close(whisper) };require(whisper!=0L) { "Whisper model failed to load" }
         val vad=path("silero.bin")
         val profileFile=File(dir,"voiceprint.json")
         val profile=if(profileFile.isFile) org.json.JSONObject(profileFile.readText()).getJSONArray("embedding") else null
         val extractor=if(profile!=null) SpeakerEmbeddingExtractor(config=SpeakerEmbeddingExtractorConfig(model=path("speaker.onnx"),numThreads=2)) else null
+        if(extractor!=null) cleanup.addFirst { extractor.release() }
         if(profile!=null) require(profile.length()==extractor!!.dim()) { "Voiceprint model dimension mismatch" }
         val record=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,
             maxOf(16000,AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)))
+        cleanup.addFirst { runCatching { record.stop() };record.release() }
         recorder=record
         require(record.state==AudioRecord.STATE_INITIALIZED) { "Microphone unavailable" }
         val frame=ShortArray(480)
         val pre=ArrayDeque<FloatArray>()
         var utterance:ArrayList<FloatArray>?=null
         var armedAt=0L;var spoken=0;var silent=0;var noise=100.0
-        try {
             record.startRecording();state="Listening for Hey Pal"
             while(currentCoroutineContext().isActive) {
                 val n=record.read(frame,0,frame.size,AudioRecord.READ_BLOCKING)
@@ -93,7 +99,7 @@ class VoiceService:Service() {
                     }
                 }
             }
-        } finally { recorder=null;runCatching { record.stop() };record.release();stream.release();kws.release();extractor?.release();Whisper.close(whisper) }
+        } finally { recorder=null;for(close in cleanup) runCatching(close) }
     }
     override fun onDestroy() { scope.cancel();runCatching { recorder?.stop() };super.onDestroy() }
 }

@@ -15,14 +15,19 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     @Volatile var connected=false;private set
     @Volatile var observer:((String)->Unit)?=null
     private var stopped=false
+    private var activeUrl=""
     private val projection=ArrayDeque<String>()
     private var projectionBytes=0
     private val voiceInputs=mutableSetOf<String>()
     private val pendingVoice=mutableSetOf<String>()
     @Synchronized fun connect() {
-        if(socket!=null || stopped) return
+        if(stopped) return
         val url=prefs.getString("chat_url","").orEmpty()
         if(!url.startsWith("ws://") && !url.startsWith("wss://")) return
+        if(socket!=null && activeUrl==url) return
+        socket?.cancel();socket=null;connected=false
+        if(activeUrl!=url) { projection.clear();projectionBytes=0;pendingVoice.clear();voiceInputs.clear() }
+        activeUrl=url
         socket=client.newWebSocket(Request.Builder().url(url).build(),object:WebSocketListener() {
             override fun onOpen(webSocket:WebSocket,response:Response) { connected=true;observer?.invoke("{\"type\":\"native_connection\",\"connected\":true}") }
             override fun onMessage(webSocket:WebSocket,text:String) {
@@ -78,6 +83,8 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
         if(!sent) pendingVoice.remove(id)
         return sent
     }
+    fun testSpeech()=speech.say("你好，我是 Pal。语音播放测试完成。")
+    fun speechEngine()=speech.lastEngine
     fun isSpeaking()=speech.speaking
     fun stopSpeech()=speech.stop()
     @Synchronized fun close() { stopped=true;socket?.cancel();socket=null;connected=false;observer=null;speech.close();client.dispatcher.executorService.shutdown() }

@@ -36,7 +36,7 @@ python3 scripts/sync_avatar.py ../desktop_avatar
 
 1. 安装 APK。在设置页填写已有桌宠的 `ws://<Pal 的 Tailscale 地址>:8765`，保存并启动。
 2. 启用 Pal 无障碍服务；保留其他已启用的服务。
-3. 在系统开发者选项打开无线调试及配对码页面，向 APK 输入本机配对端口和配对码。首次配对仍需要 Android 授权；之后 APK 用已配对的本机 adbd 启动 helper，并通过 `WRITE_SECURE_SETTINGS` 恢复无线调试。
+3. 在系统开发者选项打开无线调试及配对码页面，保持配对窗口打开，下拉通知，在 Pal 通知中输入配对码（也可分屏填写 APK 的端口与配对码）。首次配对仍需要 Android 授权；之后 APK 用已配对的本机 adbd 启动 helper，并通过 `WRITE_SECURE_SETTINGS` 恢复无线调试。
 4. 在 APK 复制手机 RPC 配置，保存到 Pal runtime 的 `data/android_browser/config.toml`，文件权限设为 0600。不要把配置或 token 发进模型对话。
 5. 更新并激活 Pal 的 `android_browser` 插件及 desktop_avatar provider。新增 Core 输入归属观察还需要外部重启 Pal host；忙时推迟激活。
 6. 导入语音模型包，允许麦克风，然后点击“开启 Hey Pal”。首次使用和系统阻止自动恢复时，需要从可见界面启动麦克风服务。

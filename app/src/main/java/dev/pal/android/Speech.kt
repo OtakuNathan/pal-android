@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit
 /** Yunxi online voice, with the existing device-TTS fallback and half-duplex gate. */
 class Speech(private val context:Context,private val scope:CoroutineScope) {
     @Volatile var speaking=false;private set
+    @Volatile var lastEngine="Idle";private set
+    @Volatile private var pending:CompletableFuture<*>?=null
     private val client=OkHttpClient.Builder().callTimeout(45,TimeUnit.SECONDS).build()
     private var player:MediaPlayer?=null
     private var socket:WebSocket?=null
@@ -35,7 +37,8 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
             try {
                 val bytes=synthesize(text.take(12000))
                 val file=File(context.cacheDir,"pal-reply.mp3");file.writeBytes(bytes)
-                val done=CompletableFuture<Unit>()
+                lastEngine="Yunxi"
+                val done=CompletableFuture<Unit>();pending=done
                 withContext(Dispatchers.Main) {
                     player=MediaPlayer().apply {
                         setDataSource(file.path);setOnCompletionListener { done.complete(Unit) }
@@ -46,8 +49,10 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
                 withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
             } catch(t:Exception) {
                 if(t is CancellationException) throw t
+                try {
                 if(withContext(Dispatchers.IO) { ttsReady.get(10,TimeUnit.SECONDS) }) {
-                    val done=CompletableFuture<Unit>()
+                    lastEngine="System TTS"
+                    val done=CompletableFuture<Unit>();pending=done
                     tts.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(id:String?) {}
                         override fun onDone(id:String?) { done.complete(Unit) }
@@ -56,8 +61,9 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
                     tts.language=java.util.Locale.SIMPLIFIED_CHINESE
                     tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"pal-reply")
                     withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
-                }
-            } finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;speaking=false } }
+                } else lastEngine="Unavailable"
+                } catch(fallback:Exception) { if(fallback is CancellationException) throw fallback;lastEngine="Unavailable" }
+            } finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;pending=null;speaking=false } }
         } }
     }
     private suspend fun synthesize(text:String):ByteArray=withContext(Dispatchers.IO) {
@@ -66,7 +72,7 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
         val ticks=(seconds-seconds%300)*10000000L
         val gec=MessageDigest.getInstance("SHA-256").digest("$ticks$publicClientToken".toByteArray()).joinToString("") { "%02X".format(it) }
         val id=UUID.randomUUID().toString().replace("-","")
-        val output=ByteArrayOutputStream();val done=CompletableFuture<ByteArray>()
+        val output=ByteArrayOutputStream();val done=CompletableFuture<ByteArray>();pending=done
         val url="wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=$publicClientToken&ConnectionId=$id&Sec-MS-GEC=$gec&Sec-MS-GEC-Version=1-143.0.3650.75"
         val request=Request.Builder().url(url).header("Origin","chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
             .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0")
@@ -92,6 +98,6 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
         socket=ws
         try { done.get(45,TimeUnit.SECONDS) } finally { ws.cancel();socket=null }
     }
-    fun stop() { job?.cancel();socket?.cancel();runCatching { player?.stop() };tts.stop() }
+    fun stop() { job?.cancel();pending?.cancel(true);socket?.cancel();runCatching { player?.stop() };tts.stop() }
     fun close() { stop();tts.shutdown();client.dispatcher.executorService.shutdown() }
 }

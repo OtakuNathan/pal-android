@@ -5,17 +5,21 @@ import android.os.Process
 import android.provider.Settings
 import dev.pal.android.adb.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class Bootstrap(private val context:Context) {
+    companion object { private val gate=Mutex() }
     private val prefs=context.getSharedPreferences("pal",0)
     private val finder=NsdAdbServiceFinder(context)
-    suspend fun pair(port:Int,code:String)=withContext(Dispatchers.IO) {
+    suspend fun pair(port:Int,code:String)=withContext(Dispatchers.IO) { gate.withLock {
         AdbPairing(AndroidAdb.tls(AndroidAdb.identity(context))).pair("127.0.0.1",port,code)
         prefs.edit().putBoolean("paired",true).apply()
-        restore()
-    }
-    suspend fun restore()=withContext(Dispatchers.IO) {
-        if(HelperProvider.shell!=null || !prefs.getBoolean("paired",false)) return@withContext
+        restoreLocked()
+    } }
+    suspend fun restore()=withContext(Dispatchers.IO) { gate.withLock { restoreLocked() } }
+    private suspend fun restoreLocked() {
+        if(HelperProvider.shell!=null || !prefs.getBoolean("paired",false)) return
         if(context.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")==android.content.pm.PackageManager.PERMISSION_GRANTED)
             Settings.Global.putInt(context.contentResolver,"adb_wifi_enabled",1)
         val ports=finder.findPorts("_adb-tls-connect._tcp.",4000)
@@ -30,7 +34,7 @@ class Bootstrap(private val context:Context) {
                     withTimeout(10000) { while(HelperProvider.shell==null) delay(100) }
                 }
             }
-            return@withContext
+            return
         } catch(t:Exception) { if(t is CancellationException) throw t;failure=t }
         throw failure ?: IllegalStateException("Enable wireless debugging and pair Pal on this phone")
     }

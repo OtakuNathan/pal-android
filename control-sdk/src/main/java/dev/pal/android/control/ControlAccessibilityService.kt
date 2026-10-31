@@ -11,7 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 /** Owns Android node handles. They never cross the SDK's value contract. */
 class ControlAccessibilityService:AccessibilityService() {
     companion object { @Volatile var instance:ControlAccessibilityService?=null;private set }
-    internal data class Capture(val elements:List<Element>,val handles:Map<Int,AccessibilityNodeInfo>,val packageName:String,val truncated:Boolean)
+    internal data class Capture(val elements:List<Element>,val handles:Map<Int,AccessibilityNodeInfo>,val packageName:String,val truncated:Boolean) {
+        @Suppress("DEPRECATION") fun release() { if(android.os.Build.VERSION.SDK_INT<33) handles.values.forEach { it.recycle() } }
+    }
     private val changes=ConcurrentHashMap<Int,Long>()
     private val activities=ConcurrentHashMap<Int,Pair<String,String>>()
     override fun onServiceConnected() { instance=this }
@@ -32,7 +34,7 @@ class ControlAccessibilityService:AccessibilityService() {
     internal fun capture(display:DisplayId,all:Boolean):Capture {
         val items=ArrayList<Element>();val handles=HashMap<Int,AccessibilityNodeInfo>();var truncated=false;var pkg=""
         fun visit(node:AccessibilityNodeInfo,parent:Int?,depth:Int) {
-            if(items.size>=10000 || depth>60) { truncated=true;return }
+            if(items.size>=10000 || depth>60) { truncated=true;@Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) node.recycle();return }
             val index=items.size;val r=android.graphics.Rect();node.getBoundsInScreen(r)
             val password=node.isPassword
             items+=Element(index,parent,if(password) "[password]" else node.text?.toString().orEmpty(),
@@ -42,7 +44,13 @@ class ControlAccessibilityService:AccessibilityService() {
             if(pkg.isEmpty()) pkg=node.packageName?.toString().orEmpty()
             for(child in 0 until node.childCount) { if(items.size>=10000) { truncated=true;break };node.getChild(child)?.let { visit(it,index,depth+1) } }
         }
-        for(window in windowsOnAllDisplays[display.value].orEmpty().sortedByDescending { it.layer }) {
+        val windows=windowsOnAllDisplays[display.value].orEmpty().sortedByDescending { it.layer }
+        // App identity belongs to an application window, not a keyboard or
+        // system overlay that happens to occupy a higher surface layer.
+        val appRoot=windows.firstOrNull { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }?.root
+        pkg=appRoot?.packageName?.toString().orEmpty()
+        @Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) appRoot?.recycle()
+        for(window in windows) {
             if(!all && window.type!=AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
             window.root?.let { visit(it,null,0) }
         }
@@ -54,7 +62,7 @@ class AndroidUiPort:UiPort {
     private var epoch:Epoch?=null
     private fun service()=ControlAccessibilityService.instance ?: throw ControlFailure(FaultCode.NO_ACCESSIBILITY,"Enable Pal accessibility")
     override fun observe(workspace:Workspace,allWindows:Boolean):Frame {
-        workspace.checkAlive();val s=service();val current=s.capture(workspace.displayId,allWindows);capture=current;epoch=workspace.epoch
+        workspace.checkAlive();val s=service();val current=s.capture(workspace.displayId,allWindows);capture?.release();capture=current;epoch=workspace.epoch
         return Frame(current.packageName,s.activity(workspace.displayId,current.packageName),workspace.viewport,workspace.epoch,current.elements,current.truncated)
     }
     private fun handle(w:Workspace,item:Element):AccessibilityNodeInfo {

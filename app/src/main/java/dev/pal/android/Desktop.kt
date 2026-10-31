@@ -21,8 +21,9 @@ class Desktop(private val context:Context) {
         }
     }
     @Synchronized fun capture():Workspace {
-        ensure()
-        val current=display!!;val owner=displayOwner!!;val epoch=generation
+        val owner=displayOwner ?: throw ControlFailure("NO_HELPER","Pal desktop is not initialized; check device readiness")
+        val current=display ?: throw ControlFailure("WORKSPACE_STARTING","Desktop initialization is pending")
+        val epoch=generation
         return object:Workspace {
             override val displayId=current.displayId
             override val generation=epoch

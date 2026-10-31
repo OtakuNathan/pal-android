@@ -16,6 +16,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     @Volatile var observer:((String)->Unit)?=null
     private var stopped=false
     private var activeUrl=""
+    private var supportsViewSync=false
     private val projection=ArrayDeque<String>()
     private var projectionBytes=0
     private val voiceInputs=mutableSetOf<String>()
@@ -26,13 +27,14 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
         if(!url.startsWith("ws://") && !url.startsWith("wss://")) return
         if(socket!=null && activeUrl==url) return
         socket?.cancel();socket=null;connected=false
-        if(activeUrl!=url) { projection.clear();projectionBytes=0;pendingVoice.clear();voiceInputs.clear() }
+        if(activeUrl!=url) { projection.clear();projectionBytes=0;pendingVoice.clear();voiceInputs.clear();supportsViewSync=false }
         activeUrl=url
         socket=client.newWebSocket(Request.Builder().url(url).build(),object:WebSocketListener() {
             override fun onOpen(webSocket:WebSocket,response:Response) { connected=true;observer?.invoke("{\"type\":\"native_connection\",\"connected\":true}") }
             override fun onMessage(webSocket:WebSocket,text:String) {
                 val frame=runCatching { JSONObject(text) }.getOrNull() ?: return
                 synchronized(this@ChatConnection) {
+                    if(frame.optString("type")=="avatar_state" && frame.optBoolean("supports_view_sync")) supportsViewSync=true
                     if(frame.optString("type")=="chat_history" && frame.optString("mode")=="replace") { projection.clear();projectionBytes=0 }
                     projection.addLast(text);projectionBytes+=text.length
                     while(projectionBytes>4*1024*1024 && projection.isNotEmpty()) projectionBytes-=projection.removeFirst().length
@@ -63,13 +65,13 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     }
     @Synchronized private fun disconnected(old:WebSocket) {
         if(socket!==old) return
-        socket=null;connected=false
+        socket=null;connected=false;supportsViewSync=false
         observer?.invoke("{\"type\":\"native_connection\",\"connected\":false}")
         // A lost acceptance receipt must not cause a second utterance submission.
         pendingVoice.clear();voiceInputs.clear()
         scope.launch { delay(3000);connect() }
     }
-    @Synchronized fun attach(callback:(String)->Unit) { observer=callback;callback(JSONObject().put("type","native_connection").put("connected",connected).toString());projection.forEach(callback) }
+    @Synchronized fun attach(callback:(String)->Unit) { observer=callback;callback(JSONObject().put("type","native_connection").put("connected",connected).toString());projection.forEach(callback);if(connected && supportsViewSync) send("{\"type\":\"sync_view\"}") }
     @Synchronized fun send(raw:String):Boolean {
         if(!connected) return false
         val frame=runCatching { JSONObject(raw) }.getOrNull() ?: return false

@@ -16,3 +16,5 @@ window.PAL_NATIVE_TRANSPORT = (() => {
   }
  };
 })();
+
+document.addEventListener("DOMContentLoaded", () => { document.getElementById("chat-panel")?.classList.remove("hidden"); });

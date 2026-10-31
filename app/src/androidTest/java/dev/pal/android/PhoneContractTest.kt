@@ -62,7 +62,8 @@ class PhoneContractTest {
         val script=java.io.File(context.getExternalFilesDir(null),"helper-test.sh")
         val nonce=dev.pal.android.helper.HelperProvider.issueNonce()
         script.writeText("CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n")
-        val process=automation.executeShellCommand("sh ${script.path}")
+        val launcher=if(shell("id -u").trim()=="0") "su 2000 sh" else "sh"
+        val process=automation.executeShellCommand("$launcher ${script.path}")
         var display:dev.pal.android.helper.AgentDisplay?=null
         try {
             val until=android.os.SystemClock.elapsedRealtime()+45000

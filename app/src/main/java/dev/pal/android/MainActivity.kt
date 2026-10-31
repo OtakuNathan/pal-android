@@ -25,6 +25,7 @@ class MainActivity:Activity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        root.setOnApplyWindowInsetsListener { view,insets -> val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());view.setPadding(bars.left,bars.top,bars.right,bars.bottom);insets }
         val tabs=LinearLayout(this)
         fun tab(label:String,show:()->Unit) { tabs.addView(Button(this).apply { text=label;setOnClickListener { show() } },LinearLayout.LayoutParams(0,-2,1f)) }
         tab("Pal",::chat);tab("桌面",::desktop);tab("设置",::settings)

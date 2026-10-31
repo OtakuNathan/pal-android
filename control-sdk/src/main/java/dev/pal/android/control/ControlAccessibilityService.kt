@@ -12,12 +12,21 @@ import kotlin.coroutines.resume
 /** Transport-independent accessibility owner. Never falls back to the active main window. */
 class ControlAccessibilityService : AccessibilityService() {
     companion object { @Volatile var instance: ControlAccessibilityService? = null; private set }
+    private val activities=java.util.concurrent.ConcurrentHashMap<Int,Pair<String,String>>()
+    fun activity(display:Int,pkg:String):String = activities[display]?.takeIf { it.first==pkg }?.second.orEmpty()
     private val changed = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     override fun onServiceConnected() { instance = this }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         changed[event.windowId] = android.os.SystemClock.elapsedRealtime()
+        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg=event.packageName?.toString();val cls=event.className?.toString()
+            if(pkg!=null && cls!=null && runCatching { packageManager.getActivityInfo(android.content.ComponentName(pkg,cls),0) }.isSuccess) {
+                val displays=windowsOnAllDisplays
+                for(i in 0 until displays.size()) if(displays.valueAt(i).any { it.id==event.windowId }) activities[displays.keyAt(i)]=pkg to cls
+            }
+        }
     }
     fun changedAt(display: Int): Long = windowsOnAllDisplays[display].orEmpty().maxOfOrNull { changed[it.id] ?: 0L } ?: 0L
     fun roots(display: Int, all: Boolean = false): Pair<List<UiNode>, Boolean> {

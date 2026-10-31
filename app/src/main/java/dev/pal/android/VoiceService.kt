@@ -24,6 +24,7 @@ class VoiceService:Service() {
     }
     override fun onBind(intent:Intent?):IBinder?=null
     private suspend fun listen() {
+        check(checkSelfPermission("android.permission.RECORD_AUDIO")==android.content.pm.PackageManager.PERMISSION_GRANTED) { "Grant microphone permission to enable Hey Pal" }
         val dir=File(filesDir,"models")
         fun path(name:String)=File(dir,name).also { require(it.isFile) { "Import voice models first: $name missing" } }.path
         val kws=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(

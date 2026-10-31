@@ -24,7 +24,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
         val url=prefs.getString("chat_url","").orEmpty()
         if(!url.startsWith("ws://") && !url.startsWith("wss://")) return
         socket=client.newWebSocket(Request.Builder().url(url).build(),object:WebSocketListener() {
-            override fun onOpen(webSocket:WebSocket,response:Response) { connected=true }
+            override fun onOpen(webSocket:WebSocket,response:Response) { connected=true;observer?.invoke("{\"type\":\"native_connection\",\"connected\":true}") }
             override fun onMessage(webSocket:WebSocket,text:String) {
                 val frame=runCatching { JSONObject(text) }.getOrNull() ?: return
                 synchronized(this@ChatConnection) {
@@ -59,11 +59,12 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     @Synchronized private fun disconnected(old:WebSocket) {
         if(socket!==old) return
         socket=null;connected=false
+        observer?.invoke("{\"type\":\"native_connection\",\"connected\":false}")
         // A lost acceptance receipt must not cause a second utterance submission.
         pendingVoice.clear();voiceInputs.clear()
         scope.launch { delay(3000);connect() }
     }
-    @Synchronized fun attach(callback:(String)->Unit) { observer=callback;projection.forEach(callback) }
+    @Synchronized fun attach(callback:(String)->Unit) { observer=callback;callback(JSONObject().put("type","native_connection").put("connected",connected).toString());projection.forEach(callback) }
     @Synchronized fun send(raw:String):Boolean {
         if(!connected) return false
         val frame=runCatching { JSONObject(raw) }.getOrNull() ?: return false

@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.*
 import okio.ByteString
 import java.io.ByteArrayOutputStream
@@ -20,12 +22,14 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
     private var player:MediaPlayer?=null
     private var socket:WebSocket?=null
     private var job:Job?=null
+    private val playback=Mutex()
     private val ttsReady=CompletableFuture<Boolean>()
     private val tts=TextToSpeech(context) { ttsReady.complete(it==TextToSpeech.SUCCESS) }
     fun say(text:String) {
         if(text.isBlank()) return
-        stop();speaking=true
-        job=scope.launch {
+        stop()
+        job=scope.launch { playback.withLock {
+            speaking=true
             try {
                 val bytes=synthesize(text.take(12000))
                 val file=File(context.cacheDir,"pal-reply.mp3");file.writeBytes(bytes)
@@ -52,7 +56,7 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
                     withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
                 }
             } finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;speaking=false } }
-        }
+        } }
     }
     private suspend fun synthesize(text:String):ByteArray=withContext(Dispatchers.IO) {
         val publicClientToken="6A5AA1D4EAFF4E9FB37E23D68491D6F4"
@@ -86,6 +90,6 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
         socket=ws
         try { done.get(45,TimeUnit.SECONDS) } finally { ws.cancel();socket=null }
     }
-    fun stop() { job?.cancel();socket?.cancel();player?.stop();tts.stop();speaking=false }
+    fun stop() { job?.cancel();socket?.cancel();runCatching { player?.stop() };tts.stop() }
     fun close() { stop();tts.shutdown();client.dispatcher.executorService.shutdown() }
 }

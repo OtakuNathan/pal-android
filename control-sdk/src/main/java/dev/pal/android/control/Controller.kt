@@ -42,7 +42,7 @@ class Controller(private val workspace: () -> Workspace) {
     private fun snapshot(w: Workspace, all: Boolean): JSONObject {
         w.checkAlive()
         val (roots,truncated) = service().roots(w.displayId,all)
-        return JSONObject().put("package",roots.firstOrNull()?.pkg.orEmpty()).put("activity","")
+        return JSONObject().put("package",roots.firstOrNull()?.pkg.orEmpty()).put("activity",service().activity(w.displayId,roots.firstOrNull()?.pkg.orEmpty()))
             .put("width",w.width).put("height",w.height).put("tree",JSONArray(roots.map { it.toJson() }))
             .put("truncated",truncated).put("workspace","pal").put("generation",w.generation)
     }
@@ -81,7 +81,15 @@ class Controller(private val workspace: () -> Workspace) {
             "dump" -> return snapshot(w,p.optBoolean("all_windows"))
             "find_all" -> return JSONObject().put("value",JSONArray(selector(p).findAll(service().roots(w.displayId).first).map { it.toJson(false) }))
             "wait_idle" -> idle(w,p)
-            "launch" -> w.launch(p.getString("package"))
+            "launch" -> {
+                val pkg=p.getString("package");w.launch(pkg)
+                val until=SystemClock.elapsedRealtime()+3000
+                while(service().roots(w.displayId).first.none { it.pkg==pkg }) {
+                    w.checkAlive()
+                    if(SystemClock.elapsedRealtime()>=until) throw ControlFailure("LAUNCH_UNVERIFIED","App did not appear in Pal desktop; foreground confirmation may be required")
+                    delay(100)
+                }
+            }
             "home" -> w.home()
             "back" -> if(!w.back()) throw ControlFailure("ACTION_REJECTED","Back injection rejected")
             "recents" -> throw ControlFailure("UNSUPPORTED_ON_WORKSPACE","Launch an app by package instead")

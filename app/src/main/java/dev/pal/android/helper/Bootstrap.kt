@@ -104,7 +104,7 @@ class Bootstrap(private val context:Context) {
 }
 
 /** Android Keystore owns the non-exportable identity; no copied key format or crypto. */
-private class LocalAdbIdentity:AbsAdbConnectionManager() {
+internal class LocalAdbIdentity:AbsAdbConnectionManager() {
     private val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private val alias="pal.local-adb.v2"
     init {
@@ -112,7 +112,7 @@ private class LocalAdbIdentity:AbsAdbConnectionManager() {
             val generator=KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore")
             generator.initialize(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(2048).setDigests(KeyProperties.DIGEST_NONE,KeyProperties.DIGEST_SHA1,KeyProperties.DIGEST_SHA256)
-                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1,KeyProperties.SIGNATURE_PADDING_RSA_PSS)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1,KeyProperties.ENCRYPTION_PADDING_NONE).build())
             generator.generateKeyPair()
         }

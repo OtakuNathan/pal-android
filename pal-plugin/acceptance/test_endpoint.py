@@ -73,3 +73,21 @@ def test_cross_endpoint_interjection_is_routed_without_invented_reply(tmp_path):
         finally:
             await endpoint.stop_async()
     asyncio.run(run())
+
+
+def test_generation_transfer_retains_reply_join_without_class_identity(tmp_path):
+    from android_companion.turns import ReplyJoin, TextDelta
+    config=EndpointConfig("phone","android_companion","phone:fixture")
+    previous=CompanionEndpoint(endpoint=config,data_root=tmp_path)
+    joined=ReplyJoin(inputs={str(uuid4())},turn_id="turn")
+    joined.accept(TextDelta("answer"))
+    previous._joins["request"]=joined
+    previous._requests["request"]=next(iter(joined.inputs))
+    # JSON roundtrip models a retired plugin generation: no old instances remain.
+    state=json.loads(json.dumps(previous.export_transport_pending_state()))
+    replacement=CompanionEndpoint(endpoint=config,data_root=tmp_path)
+    replacement.import_transport_pending_state(state)
+    previous.clear_transport_pending_state()
+    assert not previous._joins
+    assert replacement._joins["request"].partial=="answer"
+    assert replacement._joins["request"].inputs==joined.inputs

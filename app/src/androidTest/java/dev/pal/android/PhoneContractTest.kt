@@ -108,6 +108,15 @@ class PhoneContractTest {
         require(samples.isNotEmpty());val handle=Whisper.open(java.io.File(models,"ggml-base.bin").path);assertTrue(handle!=0L)
         try { val text=Whisper.transcribe(handle,samples,java.io.File(models,"silero.bin").path);assertTrue(text,text.contains("手机") || text.contains("手機")) } finally { Whisper.close(handle) }
     }
+    @Test fun localIdentityCanSignTls13AuthenticationWithoutExportingPrivateKey() {
+        val identity=LocalAdbIdentity()
+        val privateKey=identity.getPrivateKey();assertNull(privateKey.encoded)
+        val payload="Pal local ADB identity".toByteArray()
+        val signer=java.security.Signature.getInstance("SHA256withRSA/PSS")
+        signer.initSign(privateKey);signer.update(payload);val signature=signer.sign()
+        val verifier=java.security.Signature.getInstance("SHA256withRSA/PSS")
+        verifier.initVerify(identity.getCertificate().publicKey);verifier.update(payload);assertTrue(verifier.verify(signature))
+    }
     @Test fun nativeSetupCanOpenWithoutDesktopAvatarOrModels() {
         val instrument=InstrumentationRegistry.getInstrumentation()
         val activity=instrument.startActivitySync(Intent(instrument.targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

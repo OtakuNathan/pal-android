@@ -31,7 +31,7 @@ object AndroidAdb {
     fun keyStore(context: Context): AdbKeyStore =
         WrappedKeyFile(File(context.applicationContext.noBackupFilesDir, "adb/adbkey.bin")) { wrappingKey() }
 
-    fun identity(context: Context): AdbIdentity = AdbIdentity.loadOrCreate(keyStore(context), "mika@${Build.MODEL}")
+    fun identity(context: Context): AdbIdentity = AdbIdentity.loadOrCreate(keyStore(context), "pal@${Build.MODEL}")
 
     fun tls(identity: AdbIdentity) = AdbTls(identity, exporter, if (Build.VERSION.SDK_INT >= 31) null else org.conscrypt.Conscrypt.newProvider())
 

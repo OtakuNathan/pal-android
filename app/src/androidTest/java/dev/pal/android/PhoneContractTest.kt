@@ -59,16 +59,15 @@ class PhoneContractTest {
         val services=(previous.split(':').filter { it.isNotBlank() }+component).distinct().joinToString(":")
         shell("settings put secure enabled_accessibility_services $services")
         shell("settings put secure accessibility_enabled 1")
-        val script=java.io.File(context.getExternalFilesDir(null),"helper-test.sh")
         val nonce=dev.pal.android.helper.HelperProvider.issueNonce()
-        script.writeText("CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n")
+        val script="CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n"
         val launcher=if(shell("id -u").trim()=="0") "su 2000 sh" else "sh"
-        // Android 11's emulated-storage mount may deny shell execution/read of
-        // Android/data scripts. Put this short-lived test launcher in shell storage.
-        val shellScript="/data/local/tmp/pal-helper-test.sh"
-        shell("cp ${script.path} $shellScript")
-        check(shell("ls $shellScript").trim()==shellScript) { "Cannot stage shell helper launcher" }
-        val process=automation.executeShellCommand("$launcher $shellScript")
+        // The two-way test API exists on API 30 but was absent from its public SDK.
+        // Stream the launcher over stdin: Android 11 denies shell Android/data access.
+        @Suppress("UNCHECKED_CAST")
+        val process=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java)
+            .invoke(automation,launcher) as Array<android.os.ParcelFileDescriptor>
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(process[1]).use { it.write(script.toByteArray());it.flush() }
         var display:dev.pal.android.helper.AgentDisplay?=null
         try {
             val until=android.os.SystemClock.elapsedRealtime()+45000
@@ -115,7 +114,7 @@ class PhoneContractTest {
             runCatching { dev.pal.android.helper.HelperProvider.shell?.shutdown() }
             val closed=android.os.SystemClock.elapsedRealtime()+3000
             while(dev.pal.android.helper.HelperProvider.shell!=null && android.os.SystemClock.elapsedRealtime()<closed) Thread.sleep(50)
-            process.close();script.delete();shell("rm -f $shellScript")
+            process[0].close()
             shell("settings put secure enabled_accessibility_services '$previous'")
         }
     }

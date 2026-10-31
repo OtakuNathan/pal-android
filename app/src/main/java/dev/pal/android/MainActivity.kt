@@ -19,6 +19,7 @@ class MainActivity:Activity() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
     private lateinit var content:FrameLayout
     private var web:WebView?=null
+    @Volatile private var modelStatus=""
     private val handler=Handler(Looper.getMainLooper())
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,7 +122,7 @@ class MainActivity:Activity() {
         root.button("测试语音播放") { HostService.instance?.chat?.testSpeech() }
         root.button("关闭 Hey Pal") { stopService(Intent(this,VoiceService::class.java));HostService.instance?.chat?.stopSpeech() }
         root.button("停止 Pal") { prefs.edit().putBoolean("enabled",false).apply();stopService(Intent(this,VoiceService::class.java));stopService(Intent(this,HostService::class.java)) }
-        val update=object:Runnable { override fun run() { status.text="${HostService.instance?.health ?: "Stopped"}\nVoice: ${VoiceService.state}\nSpeech: ${HostService.instance?.chat?.speechEngine().orEmpty()}";handler.postDelayed(this,1000) } };handler.post(update)
+        val update=object:Runnable { override fun run() { status.text="${HostService.instance?.health ?: "Stopped"}\nVoice: ${VoiceService.state}\nSpeech: ${HostService.instance?.chat?.speechEngine().orEmpty()}\n$modelStatus";handler.postDelayed(this,1000) } };handler.post(update)
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
@@ -129,10 +130,15 @@ class MainActivity:Activity() {
     }
     @Deprecated("Activity result bridge") override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==10 && resultCode==RESULT_OK) data?.data?.let { uri -> scope.launch {
-            runCatching { withContext(Dispatchers.IO) { importModels(uri) } }.onSuccess { Toast.makeText(this@MainActivity,"Models imported",Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(this@MainActivity,it.message,Toast.LENGTH_LONG).show() }
-        } }
+        if(requestCode!=10 || resultCode!=RESULT_OK) return
+        val uri=data?.data ?: data?.clipData?.takeIf { it.itemCount==1 }?.getItemAt(0)?.uri
+        if(uri==null) { modelStatus="未收到所选模型文件";return }
+        modelStatus="正在校验并导入语音模型…"
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { importModels(uri) } }
+                .onSuccess { modelStatus="语音模型已导入" }
+                .onFailure { modelStatus="模型导入失败：${it.message}" }
+        }
     }
     private fun importModels(uri:Uri) {
         val staging=File(filesDir,"models-staging");staging.deleteRecursively();staging.mkdirs()

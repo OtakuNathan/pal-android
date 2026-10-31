@@ -51,7 +51,7 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
                 if(t is CancellationException) throw t
                 try {
                 if(withContext(Dispatchers.IO) { ttsReady.get(10,TimeUnit.SECONDS) }) {
-                    lastEngine="System TTS"
+                    lastEngine="System TTS (${t.cause?.javaClass?.simpleName ?: t.javaClass.simpleName})"
                     val done=CompletableFuture<Unit>();pending=done
                     tts.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(id:String?) {}
@@ -79,9 +79,10 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
             .header("Cookie","muid=${UUID.randomUUID().toString().replace("-","").uppercase()};").build()
         val ws=client.newWebSocket(request,object:WebSocketListener() {
             override fun onOpen(webSocket:WebSocket,response:Response) {
-                webSocket.send("Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}")
+                val timestamp=java.text.SimpleDateFormat("EEE MMM dd yyyy HH:mm:ss 'GMT+0000 (Coordinated Universal Time)'",java.util.Locale.US).apply { timeZone=java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+                webSocket.send("X-Timestamp:$timestamp\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}")
                 val escaped=text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
-                webSocket.send("X-RequestId:$id\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='zh-CN'><voice name='zh-CN-YunxiNeural'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>$escaped</prosody></voice></speak>")
+                webSocket.send("X-RequestId:$id\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${timestamp}Z\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='zh-CN'><voice name='zh-CN-YunxiNeural'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>$escaped</prosody></voice></speak>")
             }
             override fun onMessage(webSocket:WebSocket,bytes:ByteString) {
                 if(bytes.size<2) return
@@ -92,7 +93,7 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
                 }
             }
             override fun onMessage(webSocket:WebSocket,text:String) { if(text.contains("Path:turn.end")) { if(output.size()>0) done.complete(output.toByteArray()) else done.completeExceptionally(IllegalStateException("Empty speech")) } }
-            override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?) { done.completeExceptionally(t) }
+            override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?) { done.completeExceptionally(if(response!=null) IllegalStateException("Cloud TTS HTTP ${response.code}") else t) }
             override fun onClosed(webSocket:WebSocket,code:Int,reason:String) { if(!done.isDone) done.completeExceptionally(IllegalStateException("Speech connection closed")) }
         })
         socket=ws

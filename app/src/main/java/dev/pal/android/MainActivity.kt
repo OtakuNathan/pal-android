@@ -87,7 +87,7 @@ class MainActivity:Activity() {
         root.label("后台桌面",22f)
         root.button("启用无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         root.button("本机无线 ADB 配对") {
-            startHost();prefs.edit().putLong("pairing.expires",System.currentTimeMillis()+300000).apply();PairingNotification.show(this)
+            startHost();prefs.edit().putLong("pairing.expires",System.currentTimeMillis()+300000).apply();PairingNotification.show(this,force=true)
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
         root.label("在系统配对窗口保持打开时，下拉 Pal 通知输入配对端口和六位码。ADB 仅用于启动后台桌面 helper。")

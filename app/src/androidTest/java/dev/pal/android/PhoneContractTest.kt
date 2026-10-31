@@ -39,10 +39,10 @@ class PhoneContractTest {
     }
     @Test fun nativeBackgroundDisplayAndOnDemandPreview() {
         val instrument=InstrumentationRegistry.getInstrumentation();val context=instrument.targetContext
+        val previous=android.provider.Settings.Secure.getString(context.contentResolver,"enabled_accessibility_services").orEmpty()
         val automation=instrument.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         fun shell(command:String)=ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).bufferedReader().use { it.readText() }.trim()
         val component="${context.packageName}/dev.pal.android.control.ControlAccessibilityService"
-        val previous=shell("settings get secure enabled_accessibility_services").takeUnless { it=="null" }.orEmpty()
         shell("settings put secure enabled_accessibility_services "+(previous.split(':').filter { it.isNotBlank() }+component).distinct().joinToString(":"));shell("settings put secure accessibility_enabled 1")
         val nonce=HelperProvider.issueNonce()
         val script="CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n"
@@ -119,7 +119,7 @@ class PhoneContractTest {
     }
     @Test fun nativeSetupCanOpenWithoutDesktopAvatarOrModels() {
         val instrument=InstrumentationRegistry.getInstrumentation()
-        val activity=instrument.startActivitySync(Intent(instrument.targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val activity=instrument.startActivitySync(Intent(instrument.targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         instrument.runOnMainSync { activity.finish() }
     }
 }

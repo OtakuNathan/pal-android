@@ -10,6 +10,7 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.View as FilamentView
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
+import com.google.android.filament.android.UiHelper
 import java.nio.ByteBuffer
 
 /** Native renderer for the exact project-local GLB used by desktop_avatar. */
@@ -29,7 +30,8 @@ class PalAvatarView(context:Context):FrameLayout(context),Choreographer.FrameCal
     }
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        val model=ModelViewer(surface)
+        val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply { isOpaque=false }
+        val model=ModelViewer(surface,uiHelper=helper)
         model.view.blendMode=FilamentView.BlendMode.TRANSLUCENT
         model.renderer.clearOptions=Renderer.ClearOptions().apply { clear=true;clearColor=floatArrayOf(0f,0f,0f,0f) }
         model.engine.lightManager.setDirection(model.engine.lightManager.getInstance(model.light),-.3f,-1f,-1f)

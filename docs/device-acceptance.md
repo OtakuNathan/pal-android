@@ -18,3 +18,40 @@ Vivo V2339FA, Android 16:
 The first complete live-phone instrumentation run passed unauthenticated/unavailable-RPC handling, non-exportable TLS identity signing, and private-model transcription. Two cases failed: the native setup launch waited on an existing singleTask activity, and background setup encountered the OEM's crashed/unbound accessibility state after instrumentation lifecycle replacement. The harness now clears its own setup task, captures accessibility configuration before attaching UiAutomation and restores configuration from the external test runner. This updated harness passed all three emulator versions; a second complete live-phone instrumentation run was not performed. Phone desktop behavior was verified through actual RPC/UI operations instead.
 
 The original SwitchAccess and Droidline services were restored and retained. No Pal host restart was required for plugin activation. Final Pal state was idle with no queued messages.
+
+## 2026-11-01 Tailscale pairing
+
+Pairing was exercised on the same Vivo using APK 0.3.0 from `f18fe4e`, companion
+0.2.1 from `c95d0a7`, and the Pal Android adapter from `1de6f788`.
+
+- The native settings UI initiated pairing to the PC's actual MagicDNS name on an
+  isolated listener. The listener used real `tailscale whois`, with no substituted
+  peer identity. It pinned the connecting phone's stable node id and DNS name.
+- The APK saved the returned per-device channel credentials and connected to its
+  independent channel. No ordinary Pal message or model call was submitted.
+- Reading the isolated registry through the production AndroidDeviceRouter found
+  the real phone through its MagicDNS hostname. Its authenticated native RPC
+  reported accessibility/workspace ready and returned a background workspace
+  observation with generation 1.
+- The original private phone preferences were backed up with mode 0600 and
+  restored byte for byte after the probe. Accessibility services were preserved.
+  The original live `android_pal` channel reconnected with healthy=true and no
+  pending inputs/deliveries. The isolated listener, registry and private backups
+  were removed. The active Pal runtime's device bindings were not replaced.
+- Separate integration tests used actual Pal PluginHost, endpoint repository,
+  ChannelRuntime and lifecycle management to create/publish a paired endpoint and
+  reload the plugin while retaining its hub, UUID, credentials and registry.
+  Socket tests verified two-phone queue isolation and rejection of another
+  phone's token, consumed pairing codes and browser-origin connections.
+
+The final `7fc48ca` APK was also installed on the phone. Its host editor reports
+inputType=0x11 (URI), and it opens chat after successful pairing. Vivo's IME still
+composes Chinese from ADB-simulated hardware keys; the successful pairing probe
+used accessibility text entry for the DNS name. Normal setup can paste the name
+or enter it in English. The final APK SHA-256 is
+`cb8aefab31412c801deacad8289bbec69ce1e642f15e64095e12c81339276b40`.
+
+[Final APK build, unit tests, lint and Android 11/13/16 compatibility](https://github.com/OtakuNathan/pal-android/actions/runs/41286137087)
+and [Pal adapter CI](https://github.com/OtakuNathan/Pal/actions/runs/41285283390)
+passed. The live host uses android_companion 0.2.1 and android_browser 0.3.0; L1
+restored successfully and Core reported no startup diagnostics.

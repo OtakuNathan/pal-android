@@ -24,14 +24,15 @@ class VoiceService:Service() {
     @Volatile private var microphone:Microphone?=null
     private fun notice(phase:VoicePhase)=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal)
         .setContentTitle("Pal：语音").setContentText(voiceLabel(phase))
-        .setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
+        .setContentIntent(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)).setOnlyAlertOnce(true).setOngoing(true).build()
     override fun onCreate() {
         super.onCreate()
         current.value=VoicePhase.Preparing
         ServiceCompat.startForeground(this,2,notice(current.value),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         scope.launch { phase.collect { value->
             Log.i("PalVoice",voiceLabel(value))
-            getSystemService(NotificationManager::class.java).notify(2,notice(value))
+            if(Build.VERSION.SDK_INT<33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS")==PackageManager.PERMISSION_GRANTED)
+                getSystemService(NotificationManager::class.java).notify(2,notice(value))
         } }
         scope.launch {
             try { AudioOwnership.use(AudioOwner.INPUT) { listen() } }

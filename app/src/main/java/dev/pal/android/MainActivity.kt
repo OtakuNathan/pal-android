@@ -53,6 +53,7 @@ class MainActivity:Activity() {
         val pal=PalAvatarView(this);layer.addView(pal,FrameLayout.LayoutParams(-1,-1));layer.addView(root,FrameLayout.LayoutParams(-1,-1));show(layer);avatar=pal
         subscription=scope.launch {
             while(HostService.instance==null) delay(50)
+            var renderedMessages:List<ChatMessage>?=null
             HostService.instance!!.chat.state.collect { view->
                 status.text=when(val link=view.link) { LinkState.Online->"已连接 Pal";LinkState.Connecting->"正在连接…";is LinkState.Offline->link.reason }
                 if(view.link is LinkState.Online) status.append(" · "+view.activity.caption)
@@ -61,6 +62,8 @@ class MainActivity:Activity() {
                 commands.setOnClickListener {
                     AlertDialog.Builder(this@MainActivity).setTitle("Pal 命令").setItems(view.commands.map { "/${it.command} · ${it.description}" }.toTypedArray()) { _,index->input.setText("/"+view.commands[index].command);input.setSelection(input.text.length);input.requestFocus() }.show()
                 }
+                if(renderedMessages!=view.messages) {
+                renderedMessages=view.messages
                 rows.removeAllViews()
                 for(message in view.messages) {
                     val caption=if(message.role==Role.USER) "你" else "Pal"
@@ -69,6 +72,7 @@ class MainActivity:Activity() {
                     rows.addView(TextView(this@MainActivity).apply { text=message.text;textSize=18f;setTextIsSelectable(true);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(message.role==Role.USER) 0xcce6f2ff.toInt() else 0xcceeeeee.toInt()) })
                 }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                }
             }
         }
     }

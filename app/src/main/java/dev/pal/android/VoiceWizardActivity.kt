@@ -27,7 +27,7 @@ class VoiceWizardActivity:Activity() {
             withContext(Dispatchers.IO) { AudioOwnership.use(AudioOwner.MODEL_IMPORT) { ModelRepository(this@VoiceWizardActivity).ensureBundled() } }
         if(!java.io.File(filesDir,"models/speaker.onnx").isFile) {
             body.removeAllViews()
-            body.addView(TextView(this).apply { text="请先在声音设置中导入声纹模型，再录入声纹。";textSize=20f })
+            body.addView(TextView(this@VoiceWizardActivity).apply { text="请先在声音设置中导入声纹模型，再录入声纹。";textSize=20f })
             button("返回设置") { finish() }
         } else render()
         } catch(e:Exception) { if(e is CancellationException) throw e;body.removeAllViews();body.addView(TextView(this@VoiceWizardActivity).apply { text=e.message ?: "本地模型准备失败" });button("返回设置") { finish() } }

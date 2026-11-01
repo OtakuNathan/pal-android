@@ -2,17 +2,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import json
+import subprocess
 
 from pal.channel.contracts import EndpointConfig
+from pal.control import ControlAction, ControlCommandSpec
 from pal.channel.plugin import ChannelExtension
 from pal.channel.provider_manager import FactoryChannelProvider
 from pal.core.module_registry import MODULE_TIER_DETACHABLE, ModuleHandle
 
 from .endpoint import CompanionEndpoint
+from .hub import CompanionHub
 
 
 @dataclass(frozen=True)
 class CompanionFactory:
+    hub: CompanionHub
     channel_kind: str = "android_companion"
     reload_modules: tuple[str, ...] = ()
 
@@ -22,6 +27,7 @@ class CompanionFactory:
             enabled=bool(record.enabled), attached=record.detached_at is None, paired=True,
             data_root=runtime_root/"data/channel"/record.endpoint_id,
             binding_metadata=dict(record.binding_metadata or {}),
+            hub=self.hub,
         )
 
 
@@ -35,9 +41,33 @@ class CompanionPlugin:
             manager.repository.upsert(endpoint_id="android_pal", channel_kind="android_companion",
                                       binding_key="phone:pal", enabled=True,
                                       binding_metadata={"bind_host": "0.0.0.0", "bind_port": 8767})
-        provider = FactoryChannelProvider(provider_id="android_companion", endpoint_types=("android_companion",), factory=CompanionFactory())
+        record = manager.repository.get("android_pal")
+        binding = dict(record.binding_metadata or {})
+        hub = CompanionHub(Path(manager.runtime_root), manager,
+                           bind_host=binding.get("bind_host", "0.0.0.0"), bind_port=int(binding.get("bind_port", 8767)))
+        control = scope.context.require_port("control:control")
+
+        def command(invocation):
+            return ControlAction(action_kind="android_pair", target_scope="android_companion", route=invocation.route)
+
+        def pairing(action):
+            try:
+                result = subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5, check=True)
+                status = json.loads(result.stdout)
+                if not status.get("CurrentTailnet", {}).get("MagicDNSEnabled"):
+                    raise ValueError("MagicDNS is disabled")
+                hostname = status["Self"]["DNSName"].rstrip(".")
+                code = hub.gate.open()
+                return {"message": f"手机设置 → 配对 Pal\n主机：{hostname}:{hub.bind_port}\n配对码：{code}\n5 分钟内有效，仅可使用一次。"}
+            except (ValueError, KeyError, OSError, subprocess.SubprocessError):
+                return {"message": "请先在 Pal 主机启用 Tailscale 和 MagicDNS，再获取手机配对码。"}
+
+        control.register_command(ControlCommandSpec(name="android_pair", handler=command,
+                                                   description="Pair a phone through its Tailscale identity.", usage="/android_pair"))
+        scope.defer(lambda: control.unregister_command("android_pair"))
+        provider = FactoryChannelProvider(provider_id="android_companion", endpoint_types=("android_companion",), factory=CompanionFactory(hub))
         return ModuleHandle(module_id="android_companion", tier=MODULE_TIER_DETACHABLE, detachable=True,
-                            channel_extension=ChannelExtension(provider=provider))
+                            channel_extension=ChannelExtension(provider=provider), control_action_handlers={"android_pair": pairing})
 
 
 def build_plugin(context):

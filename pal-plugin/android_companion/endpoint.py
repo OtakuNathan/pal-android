@@ -18,12 +18,14 @@ from pal.shared import ChannelStreamUpdateKind, EventKind
 from .journal import Journal, project
 from .protocol import Ack, Hello, Input, decode, frame
 from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
+from .hub import CompanionHub
 
 
 @dataclass
 class CompanionEndpoint(ChannelEndpointQueueBase):
     data_root: Path | None = None
     binding_metadata: dict = field(default_factory=dict)
+    hub: CompanionHub | None = field(default=None, repr=False)
     _joins: dict[str, ReplyJoin] = field(default_factory=dict, init=False)
     _requests: dict[str, str] = field(default_factory=dict, init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
@@ -44,22 +46,29 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         if len(self._token) < 32:
             raise ValueError("native companion token is too short")
         device_file = self.data_root/"device"
-        self._device = device_file.read_text().strip() if device_file.exists() else ""
+        self._device = device_file.read_text().strip() if device_file.exists() else self.binding_metadata.get("device_id", "")
         self._journal = Journal(self.data_root/"view.jsonl")
         self._loop = asyncio.get_running_loop()
+        if self.hub is not None:
+            await self.hub.attach(self)
+            return
         self._server = await serve(self._connection, self.binding_metadata.get("bind_host", "127.0.0.1"),
                                    int(self.binding_metadata.get("bind_port", 8767)),
                                    process_request=self._authorize, max_size=65536, max_queue=16,
-                                   ping_interval=20, ping_timeout=20)
+                                   ping_interval=20, ping_timeout=20, close_timeout=1)
 
     async def stop_async(self) -> None:
+        if self._peer is not None:
+            await self._peer.close(1001, "channel stopping")
+        if self.hub is not None:
+            await self.hub.detach(self)
         if self._server is not None:
             self._server.close(); await self._server.wait_closed()
         self._server = None; self._peer = None; self._outgoing = None; self._loop = None
         self._joins.clear(); self._requests.clear()
 
     async def _authorize(self, path, headers):
-        if path != "/v1/channel":
+        if path != self.binding_metadata.get("channel_path", "/v1/channel"):
             return HTTPStatus.NOT_FOUND, [], b"unknown channel path"
         if not hmac.compare_digest(headers.get("Authorization", ""), "Bearer "+self._token):
             return HTTPStatus.UNAUTHORIZED, [], b"unauthorized"

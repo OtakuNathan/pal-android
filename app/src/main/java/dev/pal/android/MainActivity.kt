@@ -11,6 +11,8 @@ import android.view.View
 import android.widget.*
 import dev.pal.android.helper.*
 import kotlinx.coroutines.*
+import java.security.SecureRandom
+import java.util.UUID
 
 /** Native renderer. It consumes contracts and never owns channel or microphone resources. */
 class MainActivity:Activity() {
@@ -75,12 +77,40 @@ class MainActivity:Activity() {
     private fun settings() {
         val root=column();val scroll=ScrollView(this);scroll.addView(root);show(scroll)
         val prefs=getSharedPreferences("pal",0);val policy=VoiceSettings(this)
-        root.label("连接 Pal",22f)
+        root.label("配对 Pal",22f)
+        root.label("两端连接同一个 Tailscale 网络。在 Pal 对话中输入 /android_pair 获取一次性配对码。")
+        val pairHost=EditText(this).apply { hint="Pal 的 MagicDNS 主机名";isSingleLine=true;setText(prefs.getString("pair.host","")) };root.addView(pairHost)
+        val pairCode=EditText(this).apply { hint="八位配对码";isSingleLine=true;inputType=2 };root.addView(pairCode)
+        val pairStatus=TextView(this);root.addView(pairStatus)
+        val pairButton=Button(this).apply { text="配对并连接" };root.addView(pairButton)
+        pairButton.setOnClickListener {
+            val host=runCatching { PalHost.parse(pairHost.text.toString()) }.getOrElse { pairStatus.text=it.message;return@setOnClickListener }
+            val code=pairCode.text.toString().trim()
+            if(!code.matches(Regex("[0-9]{8}"))) { pairStatus.text="请输入八位配对码";return@setOnClickListener }
+            val device=prefs.getString("device",null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device",it).apply() }
+            val rpcToken=prefs.getString("token",null) ?: ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }.also { prefs.edit().putString("token",it).apply() }
+            pairButton.isEnabled=false;pairStatus.text="正在配对…";pairCode.text.clear()
+            if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),12)
+            startHost()
+            scope.launch {
+                try {
+                    val receipt=PalPairing.connect(host,device,Build.MODEL.take(80),code,rpcToken)
+                    val channel=host.origin+receipt.channelPath
+                    check(prefs.edit().putString("channel.url",channel).putString("channel.token",receipt.channelToken).putString("pair.host",pairHost.text.toString().trim()).commit()) { "配对成功，但本机保存失败，请重新配对" }
+                    startHost();pairStatus.text="已配对 · ${receipt.phoneHost}";settings()
+                } catch(error:Exception) {
+                    if(error is CancellationException && error !is TimeoutCancellationException) throw error
+                    pairStatus.text=error.message ?: "配对未完成，请重新获取配对码"
+                } finally { pairButton.isEnabled=true }
+            }
+        }
+        root.label("手动连接（高级）",22f)
         val url=EditText(this).apply { hint="ws://Pal 地址:8767/v1/channel";isSingleLine=true;setText(prefs.getString("channel.url","")) };root.addView(url)
         val token=EditText(this).apply { hint="channel 配对 token";isSingleLine=true;inputType=129;setText(prefs.getString("channel.token","")) };root.addView(token)
         root.button("保存连接并启动") {
             val value=url.text.toString().trim();val parsed=Uri.parse(value)
-            if(parsed.scheme !in setOf("ws","wss") || parsed.host.isNullOrBlank() || parsed.userInfo!=null || parsed.path!="/v1/channel" || token.text.length<32) { Toast.makeText(this,"请填写有效的手机 channel 地址和 token",Toast.LENGTH_LONG).show();return@button }
+            val validPath=parsed.path=="/v1/channel" || parsed.path?.removePrefix("/v1/channel/")?.let { runCatching { UUID.fromString(it) }.isSuccess }==true
+            if(parsed.scheme !in setOf("ws","wss") || parsed.host.isNullOrBlank() || parsed.userInfo!=null || !validPath || token.text.length<32) { Toast.makeText(this,"请填写有效的手机 channel 地址和 token",Toast.LENGTH_LONG).show();return@button }
             prefs.edit().putString("channel.url",value).putString("channel.token",token.text.toString().trim()).apply();startHost()
             if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),12)
         }

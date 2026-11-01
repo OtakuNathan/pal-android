@@ -17,6 +17,19 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
+推荐使用 Tailscale 配对（APK 0.3.0、android_companion 0.2.0、Pal android_browser 0.3.0）：
+
+1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
+2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
+3. 主机通过 `tailscale whois` 查询连接来源的节点身份与 MagicDNS 名称，为每台手机建立独立 channel，并原子登记手机 RPC backend。请求不能指定回连地址；IP 变化仍使用 DNS 解析。每个配对码最多五次尝试，仅成功使用一次；重新配对同一设备必须来自原 Tailscale 节点。
+4. 每台手机有独立 channel 凭据、设备 UUID、输入队列和回复日志。原有 `android_pal` 绑定保持独立。`android_devices` 列出 backend，操作时指定设备 UUID；多手机时 `_` 拒绝执行，避免操作错手机。
+
+配对只负责主机连接。手机仍需单独开启下列无障碍与本机无线 ADB 权限；两种配对是不同权限。语音模型仍需在手机导入。
+
+已部署旧版的主机需要分别更新两个插件；首次更新后才有配对入口。后续添加手机不需要重载插件。设备登记契约为 runtime `data/android_companion/devices.json` 的 `v=1`，文件权限 0600；长期 token 不进入 LLM 工具输出。
+
+以下手动连接方式保留用于已有部署：
+
 1. 在 Pal 安装并 attach `pal-plugin/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
 2. APK 设置页填 `ws://<Pal 地址>:8767/v1/channel` 和 channel token，保存连接。该 token 与手机 HTTP RPC token 分开。
 3. 在设置页启用 Pal 无障碍。完成本机无线 ADB 配对；保持系统配对窗口打开，在 Pal 通知内输入配对端口和六位码。自动发现失败时填写连接端口。

@@ -96,9 +96,12 @@ class PhoneContractTest {
             process[0].close();shell("settings put secure enabled_accessibility_services '$previous'")
         }
     }
-    @Test(timeout=30000) fun importedVoiceModelsTranscribeKnownChineseAudio() {
+    // Full CPU inference now runs on every emulator because models ship in the
+    // APK. The former 30-second private-device budget was skipped in CI.
+    @Test(timeout=180000) fun bundledVoiceModelsTranscribeKnownChineseAudio() {
         val instrument=InstrumentationRegistry.getInstrumentation();val models=java.io.File(instrument.targetContext.filesDir,"models")
-        assumeTrue("Private voice models are installed only for device acceptance",java.io.File(models,"ggml-base.bin").isFile)
+        ModelRepository(instrument.targetContext).ensureBundled()
+        assertTrue(java.io.File(models,"ggml-base.bin").isFile)
         val bytes=instrument.context.assets.open("voice-fixture.wav").use { it.readBytes() };val b=java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         var offset=12;var samples=FloatArray(0)
         while(offset+8<=bytes.size) {

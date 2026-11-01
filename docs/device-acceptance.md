@@ -143,3 +143,10 @@ The installed APK matches the
 [CI artifact](https://github.com/OtakuNathan/pal-android/actions/runs/41320689174/artifacts/13089616749)
 byte for byte; SHA-256:
 `3396167773e40171eec13cc62f4f0a2a08b2063a7069e920c1a5f7e60d462351`.
+
+A subsequent live human retry detected Hey Pal at phone time 23:39:12.201 and
+OVER at 23:39:16.041, then reported speaker mismatch at 23:39:16.517. The existing
+profile therefore still rejected the speaker after silence filtering. No input
+was admitted to Pal and no COPY was due. Re-enrollment through the existing
+three-sample review/confirm wizard is required before claiming a successful
+human radio exchange; filtering was not bypassed for acceptance.

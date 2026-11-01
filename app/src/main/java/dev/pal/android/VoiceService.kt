@@ -36,6 +36,7 @@ class VoiceService:Service() {
         check(policy.recording) { "声音录入已关闭" }
         check(checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) { "请允许麦克风权限" }
         current.value=VoicePhase.Preparing
+        ModelRepository(this).ensureBundled()
         val files=File(filesDir,"models")
         fun model(name:String)=File(files,name).also { require(it.isFile) { "缺少语音模型：$name" } }.path
         val cleanup=ArrayDeque<()->Unit>()

@@ -64,6 +64,8 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
             }
             is CompanionFrame.Notice->append(ChatMessage(UUID.randomUUID().toString(),Role.ASSISTANT,frame.text))
             is CompanionFrame.Error->append(ChatMessage(UUID.randomUUID().toString(),Role.ASSISTANT,"${frame.code}: ${frame.message}"))
+            is CompanionFrame.Activity->view.value=view.value.copy(activity=frame.value)
+            is CompanionFrame.Commands->view.value=view.value.copy(commands=frame.values)
         }
     }
     private fun phase(id:InputId,value:InputPhase) { view.value=view.value.copy(messages=view.value.messages.map { if(it.id==id.value) it.copy(phase=value) else it }) }
@@ -82,7 +84,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     @Synchronized private fun disconnect(ws:WebSocket,reason:String) {
         if(socket!==ws) return
         socket=null;voiceInputs.clear()
-        view.value=view.value.copy(link=LinkState.Offline(reason),messages=view.value.messages.map { if(it.role==Role.USER && it.phase in setOf(InputPhase.SENDING,InputPhase.QUEUED,InputPhase.ADMITTED)) it.copy(phase=InputPhase.UNKNOWN) else it })
+        view.value=view.value.copy(link=LinkState.Offline(reason),activity=PalActivity(),commands=emptyList(),messages=view.value.messages.map { if(it.role==Role.USER && it.phase in setOf(InputPhase.SENDING,InputPhase.QUEUED,InputPhase.ADMITTED)) it.copy(phase=InputPhase.UNKNOWN) else it })
         if(!closed) scope.launch { delay(3000);connect() }
     }
     fun testSpeech() { if(settings.getBoolean("voice.output",false)) speech.say("你好，我是 Pal。语音播放已开启。") }

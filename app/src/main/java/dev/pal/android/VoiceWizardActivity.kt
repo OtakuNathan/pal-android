@@ -21,10 +21,17 @@ class VoiceWizardActivity:Activity() {
         VoiceSettings(this).recording(false);stopService(Intent(this,VoiceService::class.java))
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(40,100,40,48) }
         setContentView(ScrollView(this).apply { addView(body) })
+        body.addView(TextView(this).apply { text="正在准备本地语音模型…";textSize=20f })
+        scope.launch {
+        try {
+            withContext(Dispatchers.IO) { AudioOwnership.use(AudioOwner.MODEL_IMPORT) { ModelRepository(this@VoiceWizardActivity).ensureBundled() } }
         if(!java.io.File(filesDir,"models/speaker.onnx").isFile) {
+            body.removeAllViews()
             body.addView(TextView(this).apply { text="请先在声音设置中导入声纹模型，再录入声纹。";textSize=20f })
             button("返回设置") { finish() }
         } else render()
+        } catch(e:Exception) { if(e is CancellationException) throw e;body.removeAllViews();body.addView(TextView(this@VoiceWizardActivity).apply { text=e.message ?: "本地模型准备失败" });button("返回设置") { finish() } }
+        }
     }
     private fun button(text:String,action:()->Unit) { body.addView(Button(this).apply { this.text=text;setOnClickListener { action() } }) }
     private fun render(note:String="") {

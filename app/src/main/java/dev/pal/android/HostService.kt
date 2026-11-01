@@ -25,6 +25,10 @@ class HostService:Service() {
         ServiceCompat.startForeground(this,1,notification,if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         desktop=Desktop(this);chat=ChatConnection(this,scope)
         rpc=RpcServer(this,desktop,token);rpc.start(5000,false)
+        scope.launch {
+            runCatching { AudioOwnership.use(AudioOwner.MODEL_IMPORT) { ModelRepository(this@HostService).ensureBundled() } }
+                .onFailure { if(it is CancellationException) throw it }
+        }
         scope.launch { while(isActive) {
             try { Bootstrap(this@HostService).restore();desktop.ensure();PairingNotification.clear(this@HostService);health=if(Build.VERSION.SDK_INT>=34) "Desktop ready" else "Compatibility mode: main-screen focus may change" }
             catch(t:Exception) { if(t is CancellationException) throw t;health=t.message ?: "Desktop unavailable" }

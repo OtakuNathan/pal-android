@@ -25,6 +25,7 @@ class MainActivity:Activity() {
     private var resumed=false
     private var importStatus=""
     private var refreshSettings=false
+    private var avatar:PalAvatarView?=null
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
@@ -39,24 +40,33 @@ class MainActivity:Activity() {
     private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(12)) }
     private fun LinearLayout.button(label:String,action:()->Unit) { addView(Button(this@MainActivity).apply { text=label;setOnClickListener { action() } }) }
     private fun LinearLayout.label(value:String,size:Float=16f) { addView(TextView(this@MainActivity).apply { text=value;textSize=size;setPadding(0,dp(8),0,dp(8)) }) }
-    private fun show(view:View) { desktopVisible=false;preview?.preview(false);preview=null;subscription?.cancel();subscription=null;handler.removeCallbacksAndMessages(null);page.removeAllViews();page.addView(view) }
+    private fun show(view:View) { avatar?.pause();avatar=null;desktopVisible=false;preview?.preview(false);preview=null;subscription?.cancel();subscription=null;handler.removeCallbacksAndMessages(null);page.removeAllViews();page.addView(view) }
     private fun startHost() { getSharedPreferences("pal",0).edit().putBoolean("enabled",true).apply();startForegroundService(Intent(this,HostService::class.java)) }
     private fun chat() {
         startHost()
         val root=column();val status=TextView(this);root.addView(status)
+        val commands=Button(this).apply { text="命令";isEnabled=false };root.addView(commands)
         val scroll=ScrollView(this);val rows=column();scroll.addView(rows);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val entry=LinearLayout(this);val input=EditText(this).apply { hint="给 Pal 发消息";minLines=1;maxLines=4 };entry.addView(input,LinearLayout.LayoutParams(0,-2,1f))
-        entry.addView(Button(this).apply { text="发送";setOnClickListener { if(HostService.instance?.chat?.text(input.text.toString())==true) input.text.clear() else Toast.makeText(this@MainActivity,"未发送，请检查连接",Toast.LENGTH_SHORT).show() } });root.addView(entry);show(root)
+        entry.addView(Button(this).apply { text="发送";setOnClickListener { if(HostService.instance?.chat?.text(input.text.toString())==true) input.text.clear() else Toast.makeText(this@MainActivity,"未发送，请检查连接",Toast.LENGTH_SHORT).show() } });root.addView(entry)
+        val layer=FrameLayout(this).apply { setBackgroundColor(0xffeef3f8.toInt()) }
+        val pal=PalAvatarView(this);layer.addView(pal,FrameLayout.LayoutParams(-1,-1));layer.addView(root,FrameLayout.LayoutParams(-1,-1));show(layer);avatar=pal
         subscription=scope.launch {
             while(HostService.instance==null) delay(50)
             HostService.instance!!.chat.state.collect { view->
                 status.text=when(val link=view.link) { LinkState.Online->"已连接 Pal";LinkState.Connecting->"正在连接…";is LinkState.Offline->link.reason }
+                if(view.link is LinkState.Online) status.append(" · "+view.activity.caption)
+                pal.activity(view.activity)
+                commands.isEnabled=view.commands.isNotEmpty() && view.link is LinkState.Online
+                commands.setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Pal 命令").setItems(view.commands.map { "/${it.command} · ${it.description}" }.toTypedArray()) { _,index->input.setText("/"+view.commands[index].command);input.setSelection(input.text.length);input.requestFocus() }.show()
+                }
                 rows.removeAllViews()
                 for(message in view.messages) {
                     val caption=if(message.role==Role.USER) "你" else "Pal"
                     val stateText=when(message.phase) { InputPhase.SENDING->" · 发送中";InputPhase.QUEUED->" · 等待接纳";InputPhase.ADMITTED->" · Pal 正在处理";InputPhase.ROUTED->" · 已加入原入口的对话";InputPhase.UNKNOWN->" · 结果未知，请确认后再发";InputPhase.COMPLETE->"" }
                     rows.label(caption+stateText,13f)
-                    rows.addView(TextView(this@MainActivity).apply { text=message.text;textSize=18f;setTextIsSelectable(true);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(message.role==Role.USER) 0xffe6f2ff.toInt() else 0xffeeeeee.toInt()) })
+                    rows.addView(TextView(this@MainActivity).apply { text=message.text;textSize=18f;setTextIsSelectable(true);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(message.role==Role.USER) 0xcce6f2ff.toInt() else 0xcceeeeee.toInt()) })
                 }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }
@@ -130,6 +140,7 @@ class MainActivity:Activity() {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pal RPC","protocol = \"pal.android.v1\"\nurl = \"http://$ip:8780\"\ntoken = \"$secret\"\n"))
         }
         root.label("声音",22f)
+        root.label("已内置与 Pal 专用手机相同的本地语音模型。首次启动自动准备；声纹由你单独录入。")
         root.addView(Switch(this).apply {
             text="声音录入 · Hey Pal";isChecked=policy.read().recording
             setOnCheckedChangeListener { _,checked->if(checked) {
@@ -143,7 +154,7 @@ class MainActivity:Activity() {
         root.addView(Switch(this).apply { text="播报语音请求的最终回复";isChecked=policy.read().playback;setOnCheckedChangeListener { _,on->policy.playback(on);if(!on) HostService.instance?.chat?.stopSpeech() } })
         root.button("录入或重新录入声纹") { wizard(false) }
         root.button("关闭声纹过滤") { policy.recording(false);stopService(Intent(this,VoiceService::class.java));policy.speaker(SpeakerPolicy.Off);settings() }
-        root.button("导入语音模型包") {
+        root.button("更换语音模型（高级）") {
             policy.recording(false);stopService(Intent(this,VoiceService::class.java))
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE),10)
         }
@@ -157,8 +168,8 @@ class MainActivity:Activity() {
         if(checkSelfPermission("android.permission.RECORD_AUDIO")!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"),11)
         else { startHost();startForegroundService(Intent(this,VoiceService::class.java)) }
     }
-    override fun onResume() { super.onResume();resumed=true;if(refreshSettings) { refreshSettings=false;settings() };if(VoiceSettings(this).read().recording && checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) startVoice() }
-    override fun onPause() { resumed=false;preview?.preview(false);super.onPause() }
+    override fun onResume() { super.onResume();resumed=true;avatar?.resume();if(refreshSettings) { refreshSettings=false;settings() };if(VoiceSettings(this).read().recording && checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) startVoice() }
+    override fun onPause() { resumed=false;avatar?.pause();preview?.preview(false);super.onPause() }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
         if(code==11) { if(results.firstOrNull()==PackageManager.PERMISSION_GRANTED) startVoice() else { VoiceSettings(this).recording(false);settings() } }

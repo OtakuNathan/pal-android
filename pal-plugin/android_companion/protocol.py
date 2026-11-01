@@ -18,6 +18,7 @@ class InputSource(StrEnum):
 @dataclass(frozen=True)
 class Hello:
     device_id: str
+    features: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,12 @@ def decode(raw: str) -> ClientFrame:
     match kind:
         case "hello":
             allowed = {"v", "type", "device_id"}
-            result = Hello(_uuid(body.get("device_id")))
+            features = body.get("features", [])
+            if not isinstance(features, list) or any(not isinstance(item, str) or item not in {"activity.v1", "commands.v1"} for item in features) or len(features) != len(set(features)):
+                raise ValueError("unsupported channel features")
+            if "features" in body:
+                allowed.add("features")
+            result = Hello(_uuid(body.get("device_id")), tuple(features))
         case "input":
             allowed = {"v", "type", "input_id", "text", "source"}
             text = body.get("text")

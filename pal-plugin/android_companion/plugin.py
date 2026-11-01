@@ -46,7 +46,6 @@ class CompanionPlugin:
         binding = dict(record.binding_metadata or {})
         hub = CompanionHub(Path(manager.runtime_root), manager,
                            bind_host=binding.get("bind_host", "0.0.0.0"), bind_port=int(binding.get("bind_port", 8767)))
-        control = scope.context.require_port("control:control")
 
         def command(invocation):
             return ControlAction(action_kind="android_pair", target_scope="android_companion", route=invocation.route)
@@ -61,12 +60,12 @@ class CompanionPlugin:
             except (ValueError, KeyError, OSError, subprocess.SubprocessError):
                 return {"message": "请先在 Pal 主机启用 Tailscale 和 MagicDNS，再获取手机配对码。"}
 
-        control.register_command(ControlCommandSpec(name="android_pair", handler=command,
-                                                   description="Pair a phone through its Tailscale identity.", usage="/android_pair"))
-        scope.defer(lambda: control.unregister_command("android_pair"))
+        pairing_command = ControlCommandSpec(name="android_pair", handler=command, description="配对一台新的 Android 手机",
+                                             usage="/android_pair", show_in_panel=True, panel_button=True, panel_label="配对手机")
         provider = FactoryChannelProvider(provider_id="android_companion", endpoint_types=("android_companion",), factory=CompanionFactory(hub))
         return ModuleHandle(module_id="android_companion", tier=MODULE_TIER_DETACHABLE, detachable=True,
-                            channel_extension=ChannelExtension(provider=provider), control_action_handlers={"android_pair": pairing})
+                            channel_extension=ChannelExtension(provider=provider), control_action_handlers={"android_pair": pairing},
+                            control_commands=(pairing_command,))
 
 
 def build_plugin(context):

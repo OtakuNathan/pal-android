@@ -6,6 +6,10 @@
 
 /app/libs/*.aar
 /model-pack/
+/.cache/
+/app/src/main/assets/voice/*.zip
+/app/src/main/assets/voice/*.incoming
+/app/src/main/assets/notices/
 
 **/__pycache__/
 /.pytest_cache/

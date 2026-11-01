@@ -1,5 +1,27 @@
 # Third-party sources
 
+## Built-in models and Pal artwork
+
+- KWS: int8 chunk-16 weights from
+  `pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20`, Apache-2.0 in the
+  publisher's ModelScope card; author clarification:
+  https://github.com/k2-fsa/sherpa-onnx/issues/3802.
+  Model card: https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20.
+- Whisper base ggml: MIT, https://huggingface.co/ggerganov/whisper.cpp;
+  `licenses/WHISPER-MODELS-MIT.txt`.
+- Silero VAD 6.2.0 ggml: MIT, https://huggingface.co/ggml-org/whisper-vad;
+  `licenses/SILERO-MIT.txt`.
+- CAM++ speaker extractor: Apache-2.0,
+  https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common,
+  ONNX conversion https://huggingface.co/csukuangfj/speaker-embedding-models.
+- Filament 1.66.0: Apache-2.0, Google; `licenses/FILAMENT-APACHE-2.0.txt`.
+- `avatar/pal.glb` is the project-local Pal character supplied to desktop_avatar,
+  copied byte for byte for the owner's mobile build. Its hash and clips are in
+  `avatar/manifest.json`. The software MIT license does not relicense artwork.
+
+Pinned origins, sizes and SHA-256 digests are in `scripts/voice_models.json`.
+The built-in bundle contains no voiceprint, enrollment, audio or credential.
+
 Pal Android's original code is MIT (LICENSE). The SDK also carries META-INF/LICENSE-PAL.txt and the APK carries licenses/PAL-MIT.txt.
 
 - libADB Android 3.1.1 (MuntashirAkon): general-purpose ADB protocol dependency, used under its Apache-2.0 option. Its transitive dependencies include spake2-android 2.2.1 and Bouncy Castle 1.81. The app's bootstrap, identity ownership, discovery policy, and desktop implementation are project-owned. See licenses/LIBADB-APACHE-2.0.txt and upstream-lock.json.

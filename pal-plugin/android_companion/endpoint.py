@@ -20,6 +20,7 @@ from .protocol import Ack, Hello, Input, decode, frame
 from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
 from .hub import CompanionHub
 from .pairing import atomic_private_bytes
+from .activity import ActivityProjection
 
 
 @dataclass
@@ -36,6 +37,10 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
     _journal: Journal | None = field(default=None, init=False)
     _token: str = field(default="", init=False, repr=False)
     _device: str = field(default="", init=False)
+    _features: tuple[str, ...] = field(default=(), init=False)
+    _activity: ActivityProjection = field(default_factory=ActivityProjection, init=False)
+    _activity_dirty: bool = field(default=True, init=False)
+    _commands_dirty: bool = field(default=True, init=False)
 
     async def start_async(self) -> None:
         assert self.data_root is not None
@@ -86,13 +91,23 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                 self._device = hello.device_id
                 path = self.data_root/"device"; atomic_private_bytes(path, self._device.encode("utf-8"))
             self._peer = socket; self._outgoing = asyncio.Queue(maxsize=128)
+            self._features = hello.features
+            self._activity_dirty = True; self._commands_dirty = True
             await socket.send(json.dumps(self._journal.history(), ensure_ascii=False))
             for packet in self._journal.pending.values():
                 await socket.send(json.dumps(packet, ensure_ascii=False))
             async def writer():
                 while True:
                     packet = await self._outgoing.get()
-                    await socket.send(json.dumps(packet, ensure_ascii=False))
+                    if packet is not None:
+                        await socket.send(json.dumps(packet, ensure_ascii=False))
+                    if self._activity_dirty and "activity.v1" in self._features:
+                        self._activity_dirty = False
+                        await socket.send(json.dumps(self._activity.frame(), ensure_ascii=False))
+                    if self._commands_dirty and "commands.v1" in self._features:
+                        self._commands_dirty = False
+                        await socket.send(json.dumps(frame("commands", commands=list(self._control_commands_manifest)[:100]), ensure_ascii=False))
+            self._wake_display()
             task = asyncio.create_task(writer())
             try:
                 async for raw in socket:
@@ -113,7 +128,7 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
             await socket.close(1008, "invalid native channel handshake")
         finally:
             if self._peer is socket:
-                self._peer = None; self._outgoing = None
+                self._peer = None; self._outgoing = None; self._features = ()
 
     def _input(self, value: Input) -> None:
         if len(self._requests) >= 16 or len(self._journal.pending) >= 96:
@@ -166,17 +181,54 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
 
     def send_reply(self, response_handle: ResponseHandle, text: str) -> None:
         request = str(response_handle.reply_target.get("request_id", ""))
-        if request not in self._joins and text.strip():
-            self._schedule(self._publish, frame("notice", text=text))
-        # Known turns join typed stream completion with turn.end, never a timer.
+        self._schedule(self._reply, request, text)
+
+    def _reply(self, request, text):
+        joined = self._joins.get(request)
+        if joined is not None and not joined.turn_id:
+            # Deterministic controls and admission rejections have no LLM turn.
+            joined.final = text; joined.ended = "success"
+            self._complete(request, joined)
+        elif joined is None and text.strip():
+            self._publish(frame("notice", text=text))
+        # Model turns still join stream completion with turn.end.
 
     def send_status(self, response_handle, kind, payload):
         if kind == "control_catalog":
             self.apply_control_catalog(payload)
 
+    def apply_control_catalog(self, payload):
+        super().apply_control_catalog(payload)
+        if self._loop is not None:
+            self._schedule(self._display_catalog)
+
+    def _display_catalog(self):
+        self._commands_dirty = True
+        self._wake_display()
+
+    def on_runtime_state(self, state):
+        if self._loop is not None:
+            self._schedule(self._display_runtime, dict(state))
+
+    def _display_runtime(self, state):
+        self._activity.snapshot(state)
+        self._activity_dirty = True
+        self._wake_display()
+
+    def _wake_display(self):
+        if self._features and self._outgoing is not None and self._outgoing.empty():
+            self._outgoing.put_nowait(None)
+
     def on_core_event(self, topic, event):
+        if self._loop is not None:
+            self._schedule(self._display_event, topic, dict(event))
         if self._loop is not None and topic in {"turn.start", "turn.end", "turn.input_admitted"}:
             self._schedule(self._core, topic, dict(event))
+
+    def _display_event(self, topic, event):
+        self._activity.event(topic, event)
+        self._activity_dirty = True
+        self._wake_display()
 
     def _core(self, topic: str, event: dict) -> None:
         if topic == "turn.input_admitted":

@@ -19,6 +19,7 @@ from .journal import Journal, project
 from .protocol import Ack, Hello, Input, decode, frame
 from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
 from .hub import CompanionHub
+from .pairing import atomic_private_bytes
 
 
 @dataclass
@@ -41,7 +42,7 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         self.data_root.mkdir(parents=True, exist_ok=True)
         token_file = self.data_root/"token"
         if not token_file.exists():
-            token_file.write_text(secrets.token_urlsafe(32)); token_file.chmod(0o600)
+            atomic_private_bytes(token_file, secrets.token_urlsafe(32).encode("utf-8"))
         self._token = token_file.read_text().strip()
         if len(self._token) < 32:
             raise ValueError("native companion token is too short")
@@ -83,7 +84,7 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                 await socket.close(1008, "device does not own this endpoint"); return
             if not self._device:
                 self._device = hello.device_id
-                path = self.data_root/"device"; path.write_text(self._device); path.chmod(0o600)
+                path = self.data_root/"device"; atomic_private_bytes(path, self._device.encode("utf-8"))
             self._peer = socket; self._outgoing = asyncio.Queue(maxsize=128)
             await socket.send(json.dumps(self._journal.history(), ensure_ascii=False))
             for packet in self._journal.pending.values():

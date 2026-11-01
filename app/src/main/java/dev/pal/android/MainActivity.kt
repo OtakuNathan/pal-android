@@ -79,7 +79,7 @@ class MainActivity:Activity() {
         val prefs=getSharedPreferences("pal",0);val policy=VoiceSettings(this)
         root.label("配对 Pal",22f)
         root.label("两端连接同一个 Tailscale 网络。在 Pal 对话中输入 /android_pair 获取一次性配对码。")
-        val pairHost=EditText(this).apply { hint="Pal 的 MagicDNS 主机名";isSingleLine=true;setText(prefs.getString("pair.host","")) };root.addView(pairHost)
+        val pairHost=EditText(this).apply { hint="Pal 的 MagicDNS 主机名";isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI;setText(prefs.getString("pair.host","")) };root.addView(pairHost)
         val pairCode=EditText(this).apply { hint="八位配对码";isSingleLine=true;inputType=2 };root.addView(pairCode)
         val pairStatus=TextView(this);root.addView(pairStatus)
         val pairButton=Button(this).apply { text="配对并连接" };root.addView(pairButton)
@@ -97,7 +97,7 @@ class MainActivity:Activity() {
                     val receipt=PalPairing.connect(host,device,Build.MODEL.take(80),code,rpcToken)
                     val channel=host.origin+receipt.channelPath
                     check(prefs.edit().putString("channel.url",channel).putString("channel.token",receipt.channelToken).putString("pair.host",pairHost.text.toString().trim()).commit()) { "配对成功，但本机保存失败，请重新配对" }
-                    startHost();pairStatus.text="已配对 · ${receipt.phoneHost}";settings()
+                    startHost();Toast.makeText(this@MainActivity,"配对成功",Toast.LENGTH_SHORT).show();chat()
                 } catch(error:Exception) {
                     if(error is CancellationException && error !is TimeoutCancellationException) throw error
                     pairStatus.text=error.message ?: "配对未完成，请重新获取配对码"

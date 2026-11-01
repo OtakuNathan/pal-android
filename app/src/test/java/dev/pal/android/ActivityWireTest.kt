@@ -13,4 +13,10 @@ class ActivityWireTest {
         assertEquals("android_pair",(commands.value as CompanionFrame.Commands).values.single().command)
         assertTrue(runCatching { CompanionWire.decode("""{"v":1,"type":"commands","commands":[{"command":"<script>","description":"bad"}]}""") }.isFailure)
     }
+    @Test fun turnStartIsADistinctLiveCueRatherThanAnAdmissionOrReply() {
+        val id=java.util.UUID.randomUUID().toString()
+        val packet=CompanionWire.decode("""{"v":1,"type":"turn_started","request_id":"r","input_ids":["$id"]}""")
+        val start=packet.value as CompanionFrame.TurnStarted
+        assertEquals(setOf(InputId(id)),start.inputs);assertNull(packet.delivery)
+    }
 }

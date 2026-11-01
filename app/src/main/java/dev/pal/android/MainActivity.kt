@@ -45,6 +45,8 @@ class MainActivity:Activity() {
     private fun chat() {
         startHost()
         val root=column();val status=TextView(this);root.addView(status)
+        val voice=TextView(this);root.addView(voice)
+        val cancel=Button(this).apply { text="取消本次录音";visibility=View.GONE;setOnClickListener { VoiceService.cancelCapture() } };root.addView(cancel)
         val commands=Button(this).apply { text="命令";isEnabled=false };root.addView(commands)
         val scroll=ScrollView(this);val rows=column();scroll.addView(rows);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val entry=LinearLayout(this);val input=EditText(this).apply { hint="给 Pal 发消息";minLines=1;maxLines=4 };entry.addView(input,LinearLayout.LayoutParams(0,-2,1f))
@@ -52,6 +54,7 @@ class MainActivity:Activity() {
         val layer=FrameLayout(this).apply { setBackgroundColor(0xffeef3f8.toInt()) }
         val pal=PalAvatarView(this);layer.addView(pal,FrameLayout.LayoutParams(-1,-1));layer.addView(root,FrameLayout.LayoutParams(-1,-1));show(layer);avatar=pal
         subscription=scope.launch {
+            launch { VoiceService.phase.collect { phase->voice.text=voiceLabel(phase);voice.visibility=if(phase is VoicePhase.Disabled) View.GONE else View.VISIBLE;cancel.visibility=if(phase is VoicePhase.Capturing) View.VISIBLE else View.GONE } }
             while(HostService.instance==null) delay(50)
             var renderedMessages:List<ChatMessage>?=null
             HostService.instance!!.chat.state.collect { view->
@@ -145,6 +148,7 @@ class MainActivity:Activity() {
         }
         root.label("声音",22f)
         root.label("已内置与 Pal 专用手机相同的本地语音模型。首次启动自动准备；声纹由你单独录入。")
+        root.label("说 Hey Pal 开始，句尾说 OVER 交还话权。停顿不会发送；可以在对话页取消录音。Pal 开始处理时播放 COPY，回复结束播放 OVER。")
         root.addView(Switch(this).apply {
             text="声音录入 · Hey Pal";isChecked=policy.read().recording
             setOnCheckedChangeListener { _,checked->if(checked) {
@@ -194,7 +198,8 @@ fun voiceLabel(phase:VoicePhase):String=when(phase) {
     VoicePhase.Disabled->"录音已关闭"
     VoicePhase.Preparing->"正在准备语音模型"
     is VoicePhase.Listening->"正在等待 Hey Pal"+when(val last=phase.last) { VoiceOutcome.None->"";VoiceOutcome.Submitted->" · 上段语音已发送";is VoiceOutcome.Rejected->" · ${last.reason}" }
-    VoicePhase.Capturing->"正在录音"
+    VoicePhase.Capturing->"正在录音 · 说 OVER 结束"
+    VoicePhase.Playback->"Pal 正在播报"
     VoicePhase.Recognizing->"正在识别"
     is VoicePhase.Failed->"录音不可用：${phase.reason}"
 }

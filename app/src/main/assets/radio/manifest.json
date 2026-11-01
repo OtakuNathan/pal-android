@@ -1,0 +1,9 @@
+{
+  "voice": "zh-CN-YunxiNeural",
+  "recordings": {
+    "ack-1.mp3": "Copy！让我想想。",
+    "ack-2.mp3": "Copy！让我看看。",
+    "ack-3.mp3": "Copy！让我查一下。"
+  },
+  "end": {"file": "over.mp3", "voice": "en-US-GuyNeural", "text": "Over."}
+}

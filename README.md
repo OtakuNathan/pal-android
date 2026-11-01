@@ -57,7 +57,16 @@ wizard 录入三段声音，检查样本一致性，展示确认页后才原子�
 
 日常唤醒、声纹录入、模型导入共享一个所有权入口。wizard 进入时暂停日常录音；麦克风释放后才能录新样本。后台恢复麦克风受 Android 限制，必要时需打开 APK 开启录音。
 
-模型只在手机处理：KWS → 录音分段 → 可选声纹过滤 → Whisper + Silero → 普通 Pal channel 输入。仅关联到本次语音的实时最终回复可播报；历史回放和工具轮次不触发语音。输入结果不确定时不自动重发。
+APK 0.4.1 使用无线电式话权：说 `Hey Pal，内容，OVER`。唤醒前保留两秒音频，
+可以一口气开始说；停顿或超过 30 秒都不会提交，只有本地 KWS 识别到 OVER 才结束。
+对话页可取消本次录音，关闭录音或进 wizard 也会丢弃未提交内容。
+聊天页与常驻通知显示正在录音、识别、播报及拒绝原因。
+
+模型只在手机处理：KWS 唤醒/OVER → 可选声纹过滤 → Whisper + Silero → 普通 Pal channel 输入。
+channel 从 Core 现有总线接收真实 `turn.start`，通过协商的 `radio.v1` 临时帧关联
+本机正在等待的语音输入，随机播放一段内置 COPY 确认录音；不写历史或重连补播。
+最终回复播报后播放内置 OVER 录音，播放期间保持半双工。录音和播报开关仍独立。
+历史回放和工具轮次不触发语音；输入结果不确定时不自动重发。
 
 模型包固定文件：encoder.onnx、decoder.onnx、joiner.onnx、tokens.txt、keywords.txt、ggml-base.bin、silero.bin；声纹另需 speaker.onnx。用 `scripts/pack_models.py` 生成 SHA-256 manifest。导入拒绝未知/重复文件、目录及超过 600 MiB 的包，验证成功才替换旧模型。模型与声纹不入库。
 

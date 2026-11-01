@@ -19,6 +19,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     private var configuration=""
     private var closed=false
     private val voiceInputs=HashSet<InputId>()
+    private val acknowledgements=RadioAcknowledgements()
     private val received=LinkedHashSet<String>()
     private val spoken=LinkedHashSet<String>().apply { addAll(settings.getStringSet("channel.spoken",emptySet()).orEmpty()) }
     private val device=settings.getString("device",null) ?: UUID.randomUUID().toString().also { settings.edit().putString("device",it).apply() }
@@ -52,6 +53,11 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
             is CompanionFrame.History->view.value=view.value.copy(messages=frame.messages)
             is CompanionFrame.Queued->phase(frame.input,InputPhase.QUEUED)
             is CompanionFrame.Admitted->phase(frame.input,InputPhase.ADMITTED)
+            is CompanionFrame.TurnStarted->{
+                if(settings.getBoolean("voice.output",false) && acknowledgements.accept(frame,voiceInputs)) {
+                    speech.copy()
+                }
+            }
             is CompanionFrame.Routed->{ voiceInputs.remove(frame.input);phase(frame.input,InputPhase.ROUTED) }
             is CompanionFrame.Reply->{
                 val relevant=frame.inputs.any(voiceInputs::contains)
@@ -59,7 +65,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
                 append(ChatMessage(frame.request,Role.ASSISTANT,frame.text))
                 if(relevant && !frame.truncated && frame.status=="success" && settings.getBoolean("voice.output",false) && spoken.add(frame.request)) {
                     while(spoken.size>64) spoken.remove(spoken.first())
-                    settings.edit().putStringSet("channel.spoken",spoken.toSet()).apply();speech.say(frame.text)
+                    settings.edit().putStringSet("channel.spoken",spoken.toSet()).apply();speech.say(RadioProtocol.reply(frame.text),radio=true)
                 }
             }
             is CompanionFrame.Notice->append(ChatMessage(UUID.randomUUID().toString(),Role.ASSISTANT,frame.text))

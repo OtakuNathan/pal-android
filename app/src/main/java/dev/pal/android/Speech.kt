@@ -28,42 +28,67 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
     private val playback=Mutex()
     private val ttsReady=CompletableFuture<Boolean>()
     private val tts=TextToSpeech(context) { ttsReady.complete(it==TextToSpeech.SUCCESS) }
-    fun say(text:String) {
-        if(text.isBlank()) return
+    private fun play(block:suspend ()->Unit) {
         stop()
         job=scope.launch { playback.withLock {
             speaking=true
-            try {
+            try { block() }
+            finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;pending=null;speaking=false } }
+        } }
+    }
+    private suspend fun audio(file:File) {
+        val done=CompletableFuture<Unit>();pending=done
+        withContext(Dispatchers.Main) {
+            player?.release()
+            player=MediaPlayer().apply {
+                setDataSource(file.path);setOnCompletionListener { done.complete(Unit) }
+                setOnErrorListener { _,_,_ -> done.completeExceptionally(IllegalStateException("Playback failed"));true }
+                prepare();start()
+            }
+        }
+        withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
+    }
+    private suspend fun preset(name:String) {
+        val file=File(context.cacheDir,"pal-radio-$name")
+        context.assets.open("radio/$name").use { input->file.outputStream().use { input.copyTo(it) } }
+        audio(file)
+    }
+    fun copy()=play {
+        android.util.Log.i("PalVoice","COPY on turn.start")
+        lastEngine="COPY"
+        try { preset("ack-${kotlin.random.Random.nextInt(1,4)}.mp3") }
+        catch(e:Exception) { if(e is CancellationException) throw e;lastEngine="COPY unavailable" }
+    }
+    fun say(text:String,radio:Boolean=false) {
+        if(text.isBlank() && !radio) return
+        play {
+            var delivered=text.isBlank()
+            if(text.isNotBlank()) try {
                 val bytes=synthesize(text.take(12000))
                 val file=File(context.cacheDir,"pal-reply.mp3");file.writeBytes(bytes)
-                lastEngine="Yunxi"
-                val done=CompletableFuture<Unit>();pending=done
-                withContext(Dispatchers.Main) {
-                    player=MediaPlayer().apply {
-                        setDataSource(file.path);setOnCompletionListener { done.complete(Unit) }
-                        setOnErrorListener { _,_,_ -> done.completeExceptionally(IllegalStateException("Playback failed"));true }
-                        prepare();start()
-                    }
-                }
-                withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
+                lastEngine="Yunxi";audio(file);delivered=true
             } catch(t:Exception) {
                 if(t is CancellationException) throw t
                 try {
-                if(withContext(Dispatchers.IO) { ttsReady.get(10,TimeUnit.SECONDS) }) {
-                    lastEngine="System TTS (${t.cause?.javaClass?.simpleName ?: t.javaClass.simpleName})"
-                    val done=CompletableFuture<Unit>();pending=done
-                    tts.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
-                        override fun onStart(id:String?) {}
-                        override fun onDone(id:String?) { done.complete(Unit) }
-                        override fun onError(id:String?) { done.complete(Unit) }
-                    })
-                    tts.language=java.util.Locale.SIMPLIFIED_CHINESE
-                    tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"pal-reply")
-                    withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) }
-                } else lastEngine="Unavailable"
+                    if(withContext(Dispatchers.IO) { ttsReady.get(10,TimeUnit.SECONDS) }) {
+                        lastEngine="System TTS (${t.cause?.javaClass?.simpleName ?: t.javaClass.simpleName})"
+                        val done=CompletableFuture<Unit>();pending=done
+                        tts.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(id:String?) {}
+                            override fun onDone(id:String?) { done.complete(Unit) }
+                            override fun onError(id:String?) { done.completeExceptionally(IllegalStateException("System TTS failed")) }
+                        })
+                        tts.language=java.util.Locale.SIMPLIFIED_CHINESE
+                        check(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"pal-reply")==TextToSpeech.SUCCESS)
+                        withContext(Dispatchers.IO) { done.get(180,TimeUnit.SECONDS) };delivered=true
+                    } else lastEngine="Unavailable"
                 } catch(fallback:Exception) { if(fallback is CancellationException) throw fallback;lastEngine="Unavailable" }
-            } finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;pending=null;speaking=false } }
-        } }
+            }
+            if(radio && delivered) {
+                try { preset("over.mp3");android.util.Log.i("PalVoice","Reply OVER played") }
+                catch(e:Exception) { if(e is CancellationException) throw e;lastEngine="OVER unavailable" }
+            }
+        }
     }
     private suspend fun synthesize(text:String):ByteArray=withContext(Dispatchers.IO) {
         val publicClientToken="6A5AA1D4EAFF4E9FB37E23D68491D6F4"

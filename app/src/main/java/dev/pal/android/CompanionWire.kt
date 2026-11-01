@@ -21,6 +21,7 @@ sealed interface CompanionFrame {
     data class History(val messages:List<ChatMessage>):CompanionFrame
     data class Queued(val input:InputId):CompanionFrame
     data class Admitted(val input:InputId):CompanionFrame
+    data class TurnStarted(val request:String,val inputs:Set<InputId>):CompanionFrame
     data class Routed(val input:InputId,val endpoint:String):CompanionFrame
     data class Reply(val request:String,val inputs:Set<InputId>,val status:String,val text:String,val truncated:Boolean):CompanionFrame
     data class Notice(val text:String):CompanionFrame
@@ -34,7 +35,7 @@ data class ReceivedFrame(val value:CompanionFrame,val delivery:String?)
 object CompanionWire {
     private fun JSONObject.text(name:String)=opt(name) as? String ?: error("$name must be text")
     private fun JSONObject.input()=InputId(text("input_id"))
-    fun hello(device:String)=JSONObject().put("v",1).put("type","hello").put("device_id",device).put("features",JSONArray(listOf("activity.v1","commands.v1"))).toString()
+    fun hello(device:String)=JSONObject().put("v",1).put("type","hello").put("device_id",device).put("features",JSONArray(listOf("activity.v1","commands.v1","radio.v1"))).toString()
     fun input(id:InputId,text:String,source:InputSource)=JSONObject().put("v",1).put("type","input").put("input_id",id.value).put("text",text).put("source",source.name.lowercase()).toString()
     fun ack(delivery:String)=JSONObject().put("v",1).put("type","ack").put("delivery_id",delivery).toString()
     fun decode(raw:String):ReceivedFrame {
@@ -44,6 +45,7 @@ object CompanionWire {
             "history"->{ val rows=p.getJSONArray("messages");require(rows.length()<=100);CompanionFrame.History((0 until rows.length()).map { val m=rows.getJSONObject(it);ChatMessage(m.text("id"),Role.valueOf(m.text("role").uppercase()),m.text("text"),when(m.text("phase")) { "complete"->InputPhase.COMPLETE;"unknown"->InputPhase.UNKNOWN;else->error("Unknown history phase") }) }) }
             "queued"->CompanionFrame.Queued(p.input())
             "admitted"->CompanionFrame.Admitted(p.input())
+            "turn_started"->{val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.TurnStarted(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet())}
             "routed"->CompanionFrame.Routed(p.input(),p.text("endpoint_id"))
             "reply"->{ val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.Reply(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet(),p.text("status"),p.text("text"),p.getBoolean("truncated")) }
             "notice"->CompanionFrame.Notice(p.text("text"))

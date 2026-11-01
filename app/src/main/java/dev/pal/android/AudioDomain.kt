@@ -50,6 +50,7 @@ sealed interface VoicePhase {
     data object Preparing:VoicePhase
     data class Listening(val last:VoiceOutcome=VoiceOutcome.None):VoicePhase
     data object Capturing:VoicePhase
+    data object Playback:VoicePhase
     data object Recognizing:VoicePhase
     data class Failed(val reason:String):VoicePhase
 }

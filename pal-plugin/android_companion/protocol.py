@@ -53,7 +53,7 @@ def decode(raw: str) -> ClientFrame:
         case "hello":
             allowed = {"v", "type", "device_id"}
             features = body.get("features", [])
-            if not isinstance(features, list) or any(not isinstance(item, str) or item not in {"activity.v1", "commands.v1"} for item in features) or len(features) != len(set(features)):
+            if not isinstance(features, list) or any(not isinstance(item, str) or item not in {"activity.v1", "commands.v1", "radio.v1"} for item in features) or len(features) != len(set(features)):
                 raise ValueError("unsupported channel features")
             if "features" in body:
                 allowed.add("features")

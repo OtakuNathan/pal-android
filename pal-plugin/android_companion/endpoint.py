@@ -252,6 +252,10 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
             return
         joined.turn_id = str(event.get("turn_id", ""))
         if topic == "turn.start":
+            # A live cue, never journaled or replayed on reconnect. The phone
+            # correlates input ids to its own current voice submissions.
+            if "radio.v1" in self._features and self._outgoing is not None and not self._outgoing.full():
+                self._outgoing.put_nowait(frame("turn_started", request_id=request, input_ids=sorted(joined.inputs)))
             for input_id in joined.inputs:
                 self._publish(frame("admitted", input_id=input_id, request_id=request, turn_id=joined.turn_id))
         else:

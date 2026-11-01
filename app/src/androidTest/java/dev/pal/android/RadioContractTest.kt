@@ -15,14 +15,7 @@ class RadioContractTest {
     @Test(timeout=60000) fun productionDetectorHearsWakeAndExplicitOverInTheSameSentence() {
         val instrument=InstrumentationRegistry.getInstrumentation();val context=instrument.targetContext
         ModelRepository(context).ensureBundled()
-        val bytes=instrument.context.assets.open("radio-fixture.wav").use { it.readBytes() }
-        val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);var offset=12;var samples=FloatArray(0)
-        while(offset+8<=bytes.size) {
-            val name=String(bytes,offset,4,Charsets.US_ASCII);val length=b.getInt(offset+4)
-            require(length>=0 && offset+8+length<=bytes.size)
-            if(name=="data") { samples=FloatArray(length/2+16000) { if(it<length/2) b.getShort(offset+8+it*2)/32768f else 0f };break }
-            offset+=8+length+(length%2)
-        }
+        val samples=fixture("radio-fixture.wav")
         assertTrue(samples.isNotEmpty())
         RadioDetector(File(context.filesDir,"models")).use { detector->
             val signals=ArrayList<RadioSignal>()
@@ -30,6 +23,26 @@ class RadioContractTest {
             assertTrue(signals.toString(),signals.contains(RadioSignal.WAKE))
             assertEquals(RadioSignal.WAKE,signals.first());assertEquals(RadioSignal.OVER,signals.last())
         }
+    }
+    @Test(timeout=60000) fun speakerEvidenceDoesNotIncludeLongSilentPauses() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        ModelRepository(context).ensureBundled()
+        val words=fixture("voice-fixture.wav")
+        val padded=FloatArray(words.size+16000*30);words.copyInto(padded,16000*15)
+        val speech=Whisper.speech(padded,File(context.filesDir,"models/silero.bin").path)
+        assertTrue("speech was lost",speech.size>16000)
+        assertTrue("silence became speaker evidence",speech.size<words.size+32000)
+    }
+    private fun fixture(name:String):FloatArray {
+        val bytes=InstrumentationRegistry.getInstrumentation().context.assets.open(name).use { it.readBytes() }
+        val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);var offset=12
+        while(offset+8<=bytes.size) {
+            val chunk=String(bytes,offset,4,Charsets.US_ASCII);val length=b.getInt(offset+4)
+            require(length>=0 && offset+8+length<=bytes.size)
+            if(chunk=="data") return FloatArray(length/2+16000) { if(it<length/2) b.getShort(offset+8+it*2)/32768f else 0f }
+            offset+=8+length+(length%2)
+        }
+        error("Fixture lacks PCM data")
     }
     @Test fun copyAndOverArePlayableLocalRecordings() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext

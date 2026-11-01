@@ -147,6 +147,18 @@ byte for byte; SHA-256:
 A subsequent live human retry detected Hey Pal at phone time 23:39:12.201 and
 OVER at 23:39:16.041, then reported speaker mismatch at 23:39:16.517. The existing
 profile therefore still rejected the speaker after silence filtering. No input
-was admitted to Pal and no COPY was due. Re-enrollment through the existing
-three-sample review/confirm wizard is required before claiming a successful
-human radio exchange; filtering was not bypassed for acceptance.
+was admitted to Pal and no COPY was due. The cause of this verification failure
+is still unresolved; rejection alone does not establish that re-enrollment is
+necessary. The stored profile remains selected, has a normalized 192-dimensional
+vector in the same direction as the legacy profile (cosine 1.0), and declares a
+model digest matching the installed speaker model. A successful human radio
+exchange has not been verified; filtering was not bypassed for acceptance.
+
+Read-only follow-up found that the legacy file describes three enrollment
+samples; after normalization its maximum element difference from the active
+profile is only 1.19e-8. A subsequent live attempt captured 6.780 s, retained
+2.930 s through VAD and scored 0.550476 against that profile, below the unchanged
+0.60 cutoff. The data is present; the rejection does not by itself establish a
+bad profile or a need to overwrite it. A raw-versus-VAD comparison was prepared,
+but the following retry produced no new wake event, so that comparison remains
+unmeasured. Diagnostic attachment was removed without retaining audio or vectors.

@@ -46,6 +46,17 @@ class TailnetPeer:
     dns_name: str
 
 
+def magicdns_host(status: dict) -> str:
+    tailnet = status.get("CurrentTailnet")
+    if status.get("BackendState") != "Running" or not isinstance(tailnet, dict) or not tailnet.get("MagicDNSEnabled"):
+        raise ValueError("Tailscale and MagicDNS must be enabled")
+    node = status.get("Self") or {}
+    name = node.get("DNSName")
+    if not isinstance(name, str) or not name.rstrip(".").endswith(".ts.net"):
+        raise ValueError("the Pal host has no MagicDNS name")
+    return name.rstrip(".")
+
+
 def peer_from_whois(value: dict) -> TailnetPeer:
     node = value.get("Node", {})
     name = str(node.get("Name", "")).rstrip(".").lower()

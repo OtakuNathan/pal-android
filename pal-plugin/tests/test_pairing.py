@@ -4,11 +4,19 @@ from uuid import uuid4
 
 import pytest
 
-from android_companion.pairing import DeviceRegistry, PairingGate, PairRequest, TailnetPeer, peer_from_whois
+from android_companion.pairing import DeviceRegistry, PairingGate, PairRequest, TailnetPeer, magicdns_host, peer_from_whois
 
 
 def request():
     return PairRequest(str(uuid4()), "My phone", "12345678", "a" * 64)
+
+
+def test_pairing_requires_running_tailscale_and_magicdns():
+    status = {"BackendState": "Running", "CurrentTailnet": {"MagicDNSEnabled": True}, "Self": {"DNSName": "pal.tail123.ts.net."}}
+    assert magicdns_host(status) == "pal.tail123.ts.net"
+    for changes in ({"BackendState": "Stopped"}, {"CurrentTailnet": None}, {"CurrentTailnet": {"MagicDNSEnabled": False}}, {"Self": None}):
+        with pytest.raises(ValueError):
+            magicdns_host({**status, **changes})
 
 
 def test_pairing_code_is_bounded_single_use_and_expires():

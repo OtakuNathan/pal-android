@@ -13,6 +13,7 @@ from pal.core.module_registry import MODULE_TIER_DETACHABLE, ModuleHandle
 
 from .endpoint import CompanionEndpoint
 from .hub import CompanionHub
+from .pairing import magicdns_host
 
 
 @dataclass(frozen=True)
@@ -54,9 +55,7 @@ class CompanionPlugin:
             try:
                 result = subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5, check=True)
                 status = json.loads(result.stdout)
-                if not status.get("CurrentTailnet", {}).get("MagicDNSEnabled"):
-                    raise ValueError("MagicDNS is disabled")
-                hostname = status["Self"]["DNSName"].rstrip(".")
+                hostname = magicdns_host(status)
                 code = hub.gate.open()
                 return {"message": f"手机设置 → 配对 Pal\n主机：{hostname}:{hub.bind_port}\n配对码：{code}\n5 分钟内有效，仅可使用一次。"}
             except (ValueError, KeyError, OSError, subprocess.SubprocessError):

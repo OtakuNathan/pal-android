@@ -259,7 +259,9 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         self._requests.clear(); self._joins.clear()
 
     def inspect_health(self):
-        return {"healthy": self._server is not None, "connected": self._peer is not None,
+        listening = self._server is not None if self.hub is None else (
+            self.hub.server is not None and self.hub.endpoints.get(self.binding_metadata.get("channel_path", "/v1/channel")) is self)
+        return {"healthy": listening, "connected": self._peer is not None,
                 "pending_inputs": len(self._requests), "pending_deliveries": len(self._journal.pending) if self._journal else 0}
 
     def inspect_auth_state(self):

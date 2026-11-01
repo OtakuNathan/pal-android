@@ -43,6 +43,7 @@ def test_two_phone_pairing_routes_channels_and_survives_reload(tmp_path):
         hub = CompanionHub(tmp_path, Manager(), bind_host="127.0.0.1", bind_port=0, resolve_peer=peer)
         original = CompanionEndpoint(endpoint=EndpointConfig("android_pal", "android_companion", "phone:pal"), data_root=tmp_path / "original", hub=hub)
         await original.start_async()
+        assert original.inspect_health()["healthy"]
         port = hub.server.sockets[0].getsockname()[1]
         origin = f"ws://127.0.0.1:{port}"
         try:
@@ -81,6 +82,8 @@ def test_two_phone_pairing_routes_channels_and_survives_reload(tmp_path):
                     pass
             old = hub.endpoints[first["channel_path"]]
             await old.stop_async()
+            assert not old.inspect_health()["healthy"]
+            assert original.inspect_health()["healthy"]
             assert hub.server is not None  # Other phone channels retain their listener.
             replacement = CompanionEndpoint(endpoint=old.endpoint, data_root=old.data_root, binding_metadata=old.binding_metadata, hub=hub)
             await replacement.start_async()

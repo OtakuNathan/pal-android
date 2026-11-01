@@ -55,3 +55,46 @@ or enter it in English. The final APK SHA-256 is
 and [Pal adapter CI](https://github.com/OtakuNathan/Pal/actions/runs/41285283390)
 passed. The live host uses android_companion 0.2.1 and android_browser 0.3.0; L1
 restored successfully and Core reported no startup diagnostics.
+
+## 2026-11-01 bundled models, native avatar and plugin commands
+
+APK 0.4.0 from `024f7b6`, android_companion 0.3.0, Pal `d7618310`,
+and desktop channel 0.1.16 from `2f53e88` were activated and checked.
+[Android build, unit tests, lint and API 30/33/36 instrumentation](https://github.com/OtakuNathan/pal-android/actions/runs/41316415504),
+[Pal CI](https://github.com/OtakuNathan/Pal/actions/runs/41313260834), and
+[desktop CI](https://github.com/OtakuNathan/desktop_avatar/actions/runs/41314196460)
+passed.
+
+- The APK contains the dedicated phone's exact public KWS, Whisper base,
+  Silero VAD and CAM++ weights, fetched from pinned upstream revisions and
+  verified by size and SHA-256. Its model archive contains no personal
+  voiceprint. Fresh-install tests verify automatic installation; existing
+  manually installed models and speaker profiles are preserved.
+- All three emulator versions actually transcribed the bundled Chinese fixture
+  and checked its content. Execution took approximately 39.5 s on Android 11,
+  40.2 s on Android 13 and 19.6 s on Android 16. Earlier multithreaded Silero
+  inference stalled on Android 11/13; using an explicit public VAD context with
+  one worker resolved that failure without replacing model weights or patching
+  vendor code.
+- The final APK was installed on Vivo V2339FA. The same transcription test
+  passed in 4.809 s (5.21 s including instrumentation startup). This focused
+  run used the fixed audio asset, not the microphone or a Pal model request.
+  A full second Vivo instrumentation suite was not performed; the OEM
+  accessibility limitation described above still applies.
+- The phone rendered the exact current desktop Pal GLB through native Filament.
+  Chat displayed the connected/standby state and the shared slash-command menu.
+  State updates use ephemeral channel frames, not conversation journal entries.
+- The live Telegram command catalog, the actual desktop Chromium selector and
+  the native phone menu all included `/android_pair`. Sending that command from
+  the phone returned a pairing code through the control path without invoking
+  the LLM. Desktop command selection was also tested in Chromium without sending
+  a message.
+- Pal's resident restart restored L1 with zero startup diagnostics. Private
+  channel credentials, device identity, recording/playback choices and the
+  existing speaker profile survived the APK update. The temporary instrumentation
+  package was removed and the original accessibility configuration retained.
+
+The installed 261.2 MiB APK matches the
+[CI build artifact](https://github.com/OtakuNathan/pal-android/actions/runs/41316415504/artifacts/13087900528)
+byte for byte; SHA-256:
+`8465238d7ae1427d7c17e1ee2827ef5b2bf2194fe5ee5e80bbc7f78dcb03065e`.

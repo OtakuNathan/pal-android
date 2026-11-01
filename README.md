@@ -24,7 +24,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 3. 主机通过 `tailscale whois` 查询连接来源的节点身份与 MagicDNS 名称，为每台手机建立独立 channel，并原子登记手机 RPC backend。请求不能指定回连地址；IP 变化仍使用 DNS 解析。每个配对码最多五次尝试，仅成功使用一次；重新配对同一设备必须来自原 Tailscale 节点。
 4. 每台手机有独立 channel 凭据、设备 UUID、输入队列和回复日志。原有 `android_pal` 绑定保持独立。`android_devices` 列出 backend，操作时指定设备 UUID；多手机时 `_` 拒绝执行，避免操作错手机。
 
-配对只负责主机连接。手机仍需单独开启下列无障碍与本机无线 ADB 权限；两种配对是不同权限。语音模型仍需在手机导入。
+配对只负责主机连接。手机仍需单独开启下列无障碍与本机无线 ADB 权限；两种配对是不同权限。语音模型随 APK 内置，个人声纹在手机录入。
 
 已部署旧版的主机需要分别更新两个插件；首次更新后才有配对入口。后续添加手机不需要重载插件。设备登记契约为 runtime `data/android_companion/devices.json` 的 `v=1`，文件权限 0600；长期 token 不进入 LLM 工具输出。
 
@@ -71,6 +71,6 @@ python3 scripts/fetch_dependencies.py
 ./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-Android 11、13、16 模拟器检查后台执行、主屏焦点、中文输入、手势、接管与交还、按需预览。私有语音模型不上传 CI；装有模型的真机另跑识别验收。新的实现通过验收前，已安装原型继续作为回退。
+Android 11、13、16 模拟器检查后台执行、主屏焦点、中文输入、手势、接管与交还、按需预览，并用内置公开模型识别固定中文音频。个人声纹不上传 CI；真机另跑识别验收。新的实现通过验收前，已安装原型继续作为回退。
 
 原创代码采用 [MIT](LICENSE)；通用依赖及独立声明文件保留各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

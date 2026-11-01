@@ -98,3 +98,48 @@ The installed 261.2 MiB APK matches the
 [CI build artifact](https://github.com/OtakuNathan/pal-android/actions/runs/41316415504/artifacts/13087900528)
 byte for byte; SHA-256:
 `8465238d7ae1427d7c17e1ee2827ef5b2bf2194fe5ee5e80bbc7f78dcb03065e`.
+
+## 2026-11-01 radio voice handoff
+
+APK 0.4.1 from `630a1bf` and android_companion 0.3.1 are installed on the
+dedicated Vivo and live Pal host. The earlier 0.4.0 live probe reached recording,
+ran to its 30-second cap, then reported speaker mismatch; chat had not displayed
+these local voice phases.
+
+- Hey Pal now retains a short audio lead so the command can follow immediately.
+  Only locally detected OVER ends the recording; pauses and elapsed time do not
+  submit it. Explicit cancellation discards an unfinished recording.
+- Silero removes silent spans after OVER, before both speaker comparison and
+  Whisper. The existing enrolled profile and similarity threshold are retained.
+  Chat and the ongoing notification show local voice phases and rejection reasons.
+- COPY is a randomly selected bundled recording, triggered by the existing Core
+  bus's `turn.start` received by the channel. The optional `radio.v1` frame carries
+  the correlated input ids, is absent from the durable journal, and cannot cause
+  history or reconnect playback. Tests distinguish admission from actual start and
+  deduplicate the cue against the phone's live voice inputs. A bundled English
+  OVER follows final voice-reply playback under the same half-duplex gate.
+- [Build, unit tests, lint and Android 11/13/16 instrumentation](https://github.com/OtakuNathan/pal-android/actions/runs/41320689174)
+  passed: 19 JVM tests and 9 instrumentation tests per emulator. Local companion
+  protocol and Pal endpoint integration checks passed (18 tests).
+- Production native keyword detection heard wake then OVER in the same fixed
+  sentence. A separate desktop probe with the same models retained the exchange
+  across 35 seconds of inserted silence, detecting the final OVER at 38.52 s.
+  Corrected Mandarin per-stream wake spellings also recognized 嘿帕尔 and 你好帕尔.
+- Four selected Vivo tests passed in 6.038 s (6.45 s with runner startup): native
+  wake/OVER detection, removal of long pauses from speaker evidence, playability of
+  the four local radio recordings, and Chinese transcription. This was not a full
+  second Vivo instrumentation suite or a completed live human radio exchange.
+- Following instrumentation, Vivo retained the native accessibility component in
+  its crashed set. Secure-settings writes did not clear that cached state. Turning
+  the existing service off and on in the system UI restored accessibility=true,
+  workspace=true and human_owned=false; the enabled service set was preserved.
+  The test package was removed and native chat/listening resumed.
+- Private channel credentials, device identity, recording/playback choices and
+  speaker profile survived the update. The external idle Pal host was restarted
+  to activate the offline channel package; its L1 checkpoint restored with zero
+  Core diagnostics. No model request was needed for automated acceptance.
+
+The installed APK matches the
+[CI artifact](https://github.com/OtakuNathan/pal-android/actions/runs/41320689174/artifacts/13089616749)
+byte for byte; SHA-256:
+`3396167773e40171eec13cc62f4f0a2a08b2063a7069e920c1a5f7e60d462351`.

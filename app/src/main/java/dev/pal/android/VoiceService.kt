@@ -80,8 +80,11 @@ class VoiceService:Service() {
                     }
                 }
                 if(!ended) continue
-                val audio=recording!!.finish();recording=null;lead.clear();detector.reset()
+                val captured=recording!!.finish();recording=null;lead.clear();detector.reset()
                 current.value=VoicePhase.Recognizing
+                // Pauses retain the user's floor, but are not speaker evidence.
+                val audio=Whisper.speech(captured,vad);currentCoroutineContext().ensureActive()
+                if(audio.isEmpty()) { current.value=VoicePhase.Listening(VoiceOutcome.Rejected("没有检测到有效语音"));continue }
                 if(profile!=null) {
                     val embedding=try { profiles.extract(audio) } catch(e:Exception) {
                         currentCoroutineContext().ensureActive()
@@ -91,7 +94,7 @@ class VoiceService:Service() {
                         current.value=VoicePhase.Listening(VoiceOutcome.Rejected("声音与已录入声纹不符"));continue
                     }
                 }
-                val text=RadioProtocol.content(Whisper.transcribe(whisper,audio,vad));currentCoroutineContext().ensureActive()
+                val text=RadioProtocol.content(Whisper.transcribeSpeech(whisper,audio));currentCoroutineContext().ensureActive()
                 current.value=if(text.isEmpty()) VoicePhase.Listening(VoiceOutcome.Rejected("没有识别到文字"))
                     else if(channel?.voice(text)==true) VoicePhase.Listening(VoiceOutcome.Submitted) else VoicePhase.Listening(VoiceOutcome.Rejected("channel 未连接，本段语音未发送"))
             }

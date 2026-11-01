@@ -13,11 +13,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_dev_pal_android_Whisper_open(JNIEnv *e,j
  auto ctx=whisper_init_from_file_with_params(p,params);e->ReleaseStringUTFChars(path,p);return reinterpret_cast<jlong>(ctx);
 }
 extern "C" JNIEXPORT void JNICALL Java_dev_pal_android_Whisper_close(JNIEnv *,jobject,jlong handle) { if(handle) whisper_free(reinterpret_cast<whisper_context*>(handle)); }
-extern "C" JNIEXPORT jstring JNICALL Java_dev_pal_android_Whisper_transcribe(JNIEnv *e,jobject,jlong handle,jfloatArray samples,jstring vad) {
- auto ctx=reinterpret_cast<whisper_context*>(handle);if(!ctx) return e->NewStringUTF("");
- auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
- p.n_threads=std::min(4u,std::max(1u,std::thread::hardware_concurrency()));p.language="zh";p.translate=false;p.no_context=true;
- p.print_progress=false;p.print_realtime=false;p.print_timestamps=false;p.single_segment=false;
+extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_pal_android_Whisper_speech(JNIEnv *e,jobject,jfloatArray samples,jstring vad) {
  // Silero's tiny sequential frames do not benefit from a four-worker barrier.
  // Own its public context explicitly, without patching the upstream library.
  auto vp=whisper_vad_default_context_params();vp.n_threads=1;vp.use_gpu=false;
@@ -41,10 +37,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_pal_android_Whisper_transcribe(JNI
  }
  e->ReleaseFloatArrayElements(samples,input,JNI_ABORT);
  if(!segments) { e->ThrowNew(e->FindClass("java/lang/IllegalStateException"),"VAD inference failed");return nullptr; }
- if(speech.empty()) return e->NewStringUTF("");
- p.vad=false;
- int result=whisper_full(ctx,p,speech.data(),static_cast<int>(speech.size()));
+ auto output=e->NewFloatArray(static_cast<jsize>(speech.size()));
+ if(output && !speech.empty()) e->SetFloatArrayRegion(output,0,static_cast<jsize>(speech.size()),speech.data());
+ return output;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_pal_android_Whisper_transcribeSpeech(JNIEnv *e,jobject,jlong handle,jfloatArray samples) {
+ auto ctx=reinterpret_cast<whisper_context*>(handle);if(!ctx) return e->NewStringUTF("");
+ const int length=e->GetArrayLength(samples);if(!length) return e->NewStringUTF("");
+ auto input=e->GetFloatArrayElements(samples,nullptr);if(!input) return nullptr;
+ auto p=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+ p.n_threads=std::min(4u,std::max(1u,std::thread::hardware_concurrency()));p.language="zh";p.translate=false;p.no_context=true;
+ p.print_progress=false;p.print_realtime=false;p.print_timestamps=false;p.single_segment=false;
+ p.initial_prompt="Hey Pal, OVER.";p.vad=false;
+ int result=whisper_full(ctx,p,input,length);
+ e->ReleaseFloatArrayElements(samples,input,JNI_ABORT);
  if(result!=0) { e->ThrowNew(e->FindClass("java/lang/IllegalStateException"),"Whisper inference failed");return nullptr; }
- std::string text;if(result==0) for(int i=0;i<whisper_full_n_segments(ctx);i++) text+=whisper_full_get_segment_text(ctx,i);
+ std::string text;for(int i=0;i<whisper_full_n_segments(ctx);i++) text+=whisper_full_get_segment_text(ctx,i);
  return e->NewStringUTF(text.c_str());
 }

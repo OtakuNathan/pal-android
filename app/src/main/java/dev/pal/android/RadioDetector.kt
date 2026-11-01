@@ -5,7 +5,7 @@ import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
 enum class RadioSignal { WAKE, OVER }
-class RadioDetector(files:File):AutoCloseable {
+class RadioDetector(private val files:File):AutoCloseable {
     private fun model(name:String)=File(files,name).also { require(it.isFile) { "缺少语音模型：$name" } }.path
     private val spotter=KeywordSpotter(config=KeywordSpotterConfig(modelConfig=OnlineModelConfig(
         transducer=OnlineTransducerModelConfig(encoder=model("encoder.onnx"),decoder=model("decoder.onnx"),joiner=model("joiner.onnx")),tokens=model("tokens.txt"),numThreads=2),

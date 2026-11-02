@@ -120,4 +120,5 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/
             app/build/device-logcat.txt
+            app/build/recovery-emulator.log
             app/build/recovery-results.json

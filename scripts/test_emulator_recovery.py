@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -145,12 +146,28 @@ async def run(soak_seconds, report):
         # the avatar pause before the emulator tears down its ANGLE context.
         await adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
         previous_boot = await adb("shell", "cat", "/proc/sys/kernel/random/boot_id")
-        try:
-            await adb("reboot", timeout=60)
-        except (subprocess.TimeoutExpired, RuntimeError):
-            # A closed transport is not proof either way; verify a new kernel
-            # boot identity and fresh app incarnation before accepting recovery.
-            pass
+        if initial["sdk"] == 30:
+            # The API 30 emulator's ANGLE host context can deadlock on a guest
+            # warm reboot. Cold-start the same persisted AVD without snapshots;
+            # this still requires a fresh kernel and its real boot receiver.
+            avd = (await adb("emu", "avd", "name")).splitlines()[0].strip()
+            serial = await adb("get-serialno")
+            assert re.fullmatch(r"[A-Za-z0-9_.-]+", avd)
+            assert re.fullmatch(r"emulator-[0-9]+", serial)
+            binary = Path(os.environ["ANDROID_HOME"]) / "emulator" / "emulator"
+            await adb("emu", "kill")
+            await asyncio.sleep(3)
+            with (report.parent / "recovery-emulator.log").open("wb") as log:
+                subprocess.Popen([str(binary), "-avd", avd, "-port", serial.split("-")[1],
+                    "-no-window", "-gpu", "swangle", "-no-snapshot", "-noaudio", "-no-boot-anim"],
+                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        else:
+            try:
+                await adb("reboot", timeout=60)
+            except (subprocess.TimeoutExpired, RuntimeError):
+                # A closed transport is not proof either way; verify a new kernel
+                # boot identity and fresh app incarnation before accepting recovery.
+                pass
         await adb("wait-for-device", timeout=180)
 
         async def booted():

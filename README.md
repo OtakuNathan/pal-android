@@ -126,7 +126,7 @@ RPC 携带 PNG、SHA-256、实际前台 App、桌面代次和图像年龄；Pal 
 Core 只对支持视觉的模型投影图片；纯文本模型需图像处理能力。
 
 无障碍缺失时可用截图、坐标点击、滑动、返回和主页；App 启动结果由系统任务信息确认。
-语义选择和文字写入仍需 App 暴露相应节点；尚未提供盲输入法。
+语义选择和节点文字写入仍需 App 暴露相应节点；编辑器连接输入见下节，尚未提供盲输入法。
 不读取用户主屏像素，人接管时拒绝截图，租约失效时丢弃结果；安全窗口可能呈黑色，不能用截图绕过。
 启动前检查用户主屏的可见任务，避免搬走用户正在使用的 App；Android 11 使用主屏最上层任务和已有无障碍窗口检查（多窗口检测范围较 Android 12+ 有限）。
 
@@ -142,6 +142,12 @@ Android 13+ 使用官方 `FLAG_INPUT_METHOD_EDITOR`，在既有无障碍服务�
 句柄表示实际活动的编辑器，同一会话重复查询保持不变；它本身不能证明刚才点击的坐标就是这个输入框。仍需结合页面确认目标。
 这些保守检查仍需后续在实际 App/OEM 上验证，不能承诺所有自绘页面都能获得 ready。
 API 30/31/32 明确不支持此入口，保留节点输入。
+
+平台限制：AOSP Android 16 的 `WindowManagerService.hasInputMethodClientFocus` 仍要求编辑器位于全局焦点屏幕。
+Pal 在 Android 14+ 使用独立焦点且禁止抢主屏焦点，所以 Android 16 模拟器中的后台输入连接不可用，返回 `FOCUS_MISSING`/`FOCUS_SCOPE`。
+Android 13 模拟器已通过隐藏可编辑节点的真实中文/emoji 输入；这不代表 Android 16 的后台微信输入已可用。
+实现不会为获得连接而改变屏幕焦点策略；手机/OEM 支持情况必须另行验证。
+系统判断见 [AOSP Android 16 WMS](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/services/core/java/com/android/server/wm/WindowManagerService.java)。
 
 输入仅提交一次。可核对的编辑器读回才算 applied；提交后连接失效或无法核对则返回 indeterminate，停止后续批量动作，交给 Pal 看截图确认。
 实现使用官方 API 和项目自有契约，未引入 Mika 代码。当前版本先提供构建和自动化验证，手机安装与微信实测另行进行。

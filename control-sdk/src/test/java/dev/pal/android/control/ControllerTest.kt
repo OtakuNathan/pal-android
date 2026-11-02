@@ -19,6 +19,8 @@ class ControllerTest {
     }
     private class UiStub:UiPort {
         var elements=listOf(Element(0,null,"确认","","button","Button",Rect(0,0,20,20),clickable=true))
+        var focusedReceipt:StepReceipt=StepReceipt.Rejected(Fault(FaultCode.FOCUS_CHANGED,"stale"))
+        override suspend fun writeFocused(workspace:Workspace,action:Action.WriteFocused)=focusedReceipt
         var reads=0;var failAfter=Int.MAX_VALUE;var clicks=0
         override fun observe(workspace:Workspace,allWindows:Boolean):Frame { if(++reads>failAfter) error("snapshot unavailable");return Frame("app","Page",workspace.viewport,workspace.epoch,elements) }
         override fun activate(workspace:Workspace,element:Element):Boolean { clicks++;return true }
@@ -56,6 +58,13 @@ class ControllerTest {
         val result=controller(w,u).execute(Batch.of(listOf(Action.Launch("com.example"),Action.Tap(10,20),Action.Swipe(Direction.UP))))
         assertEquals(3,w.effects);assertTrue(result.steps.all { it==StepReceipt.Applied })
         assertTrue(result.observation is Observation.Unavailable)
+    }
+    @Test fun focusedInputStopsTheBatchOnRejectedOrUncertainDispatch()=runBlocking {
+        for(receipt in listOf(StepReceipt.Rejected(Fault(FaultCode.FOCUS_CHANGED,"stale")),StepReceipt.Indeterminate(Fault(FaultCode.INPUT_UNVERIFIED,"submitted")))) {
+            val w=WorkspaceStub();val u=UiStub().apply { focusedReceipt=receipt }
+            val result=controller(w,u).execute(Batch.of(listOf(Action.WriteFocused("lease","com.example","hello"),Action.Back)))
+            assertEquals(listOf(receipt),result.steps);assertEquals(0,w.effects)
+        }
     }
     @Test fun passwordAppendStopsBeforeWriteAndLaterEffects()=runBlocking {
         val w=WorkspaceStub();val u=UiStub().apply { elements=listOf(elements[0].copy(editable=true,password=true)) }

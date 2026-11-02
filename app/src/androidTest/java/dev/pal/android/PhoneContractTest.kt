@@ -147,6 +147,7 @@ class PhoneContractTest {
                 } finally { server.stop() }
                 workspace.takeOver()
                 eventually("main app guard without accessibility") { owner.isOnMainScreen(context.packageName) }
+                assertEquals(IPalShell.EDITOR_AMBIGUOUS,owner.editorOwnership(current.displayId,context.packageName))
                 try { workspace.screenshot(720);fail("human desktop must reject image reads") } catch(e:ControlFailure) { assertEquals(FaultCode.HUMAN_TAKEOVER,e.code) }
                 workspace.returnControl()
             } finally {
@@ -160,6 +161,23 @@ class PhoneContractTest {
             owner.moveTask(task,current.displayId);eventually("return to Pal") { owner.topTask(current.displayId)==task }
             owner.launch(current.displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity")
             val back=runBlocking { controller.execute(Batch.of(listOf(Action.Back))) };assertEquals(StepReceipt.Applied,back.steps.single())
+            if(android.os.Build.VERSION.SDK_INT<33) {
+                assertEquals(FaultCode.INPUT_UNSUPPORTED,(runBlocking { controller.focus() } as EditorFocus.Unavailable).fault.code)
+            } else {
+                val editorPackage=instrument.context.packageName
+                owner.launch(current.displayId,editorPackage,"dev.pal.android.HiddenEditorActivity")
+                var focused:EditorFocus=EditorFocus.Unavailable(Fault(FaultCode.FOCUS_MISSING,"starting"))
+                eventually("hidden editor input session") { focused=runBlocking { controller.focus() };focused is EditorFocus.Ready }
+                val ready=focused as EditorFocus.Ready
+                assertEquals(editorPackage,ready.packageName)
+                assertTrue("fixture must expose no editable node",runBlocking { controller.observe().elements.none { it.editable } })
+                val typed=runBlocking { controller.execute(Batch.of(listOf(Action.WriteFocused(ready.editor,ready.packageName,"你好😀")))) }
+                assertEquals("input must be verified through the editor connection",StepReceipt.Applied,typed.steps.single())
+                owner.launch(current.displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity")
+                eventually("return from hidden editor") { owner.topActivity(current.displayId)?.packageName==context.packageName }
+                val stale=runBlocking { controller.execute(Batch.of(listOf(Action.WriteFocused(ready.editor,ready.packageName,"must not type")))) }
+                assertTrue("old editor lease must reject before text dispatch",stale.steps.single() is StepReceipt.Rejected)
+            }
         } finally {
             desktop?.close();runCatching { HelperProvider.shell?.shutdown() }
             val end=SystemClock.elapsedRealtime()+3000;while(HelperProvider.shell!=null && SystemClock.elapsedRealtime()<end) Thread.sleep(50)

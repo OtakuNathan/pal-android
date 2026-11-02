@@ -51,6 +51,15 @@ class Desktop(private val context:Context) {
                 if(active !is State.Running || active.session!==current || HelperProvider.shell!==current.shell || !current.shell.asBinder().isBinderAlive)
                     throw ControlFailure(FaultCode.WORKSPACE_LOST,"后台桌面的生命周期已经结束，请重新观察")
             } }
+            override fun inputOwnership(packageName:String):InputOwnership {
+                checkAlive()
+                return when(current.shell.editorOwnership(displayId.value,packageName)) {
+                    IPalShell.EDITOR_OWNED->InputOwnership.OWNED
+                    IPalShell.EDITOR_MISSING->InputOwnership.MISSING
+                    IPalShell.EDITOR_AMBIGUOUS->InputOwnership.AMBIGUOUS
+                    else->throw ControlFailure(FaultCode.FOCUS_SCOPE,"Unknown editor ownership receipt")
+                }
+            }
             override fun foregroundApp():ForegroundApp {
                 checkAlive()
                 return current.shell.topActivity(displayId.value)?.let { ForegroundApp.Present(it.packageName) } ?: ForegroundApp.Empty

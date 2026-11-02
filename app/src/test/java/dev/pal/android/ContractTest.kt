@@ -12,6 +12,13 @@ class ContractTest {
             try { ControlWire.batch(JSONArray(raw));fail("invalid command admitted") } catch(_:IllegalArgumentException) {}
         }
     }
+    @Test fun focusedInputRequiresAnExplicitLeaseAndNeverAcceptsSendFlags() {
+        val valid="""[{"kind":"write_focused","editor":"lease","package":"com.example","text":"你好"}]"""
+        assertTrue(ControlWire.batch(JSONArray(valid)).actions.single() is Action.WriteFocused)
+        for(raw in listOf(valid.replace("\"editor\":\"lease\",",""),valid.replace("\"text\":\"你好\"","\"text\":\"你好\",\"send\":true"))) {
+            try { ControlWire.batch(JSONArray(raw));fail("invalid focused write admitted") } catch(_:IllegalArgumentException) {}
+        }
+    }
     @Test fun selectorDoesNotInventAnOrdinal() {
         val batch=ControlWire.batch(JSONArray("""[{"kind":"activate","target":{"selector":{"property":"text","match":{"kind":"exact","value":"确认"}}}}]"""))
         assertNull((batch.actions.single() as Action.Activate).target.ordinal)

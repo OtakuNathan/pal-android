@@ -14,11 +14,40 @@ class ControlAccessibilityService:AccessibilityService() {
     internal data class Capture(val elements:List<Element>,val handles:Map<Int,AccessibilityNodeInfo>,val packageName:String,val truncated:Boolean) {
         @Suppress("DEPRECATION") fun release() { if(android.os.Build.VERSION.SDK_INT<33) handles.values.forEach { it.recycle() } }
     }
+    internal val editors=EditorSessions(::editorScope)
+    @android.annotation.TargetApi(33)
+    override fun onCreateInputMethod():android.accessibilityservice.InputMethod=Api33EditorInput(this,editors)
+    private fun editorScope(w:Workspace,packageName:String) {
+        val app=w.foregroundApp()
+        if(app !is ForegroundApp.Present || app.packageName!=packageName)
+            throw ControlFailure(FaultCode.FOCUS_SCOPE,"Input connection does not belong to the workspace foreground app")
+        when(w.inputOwnership(packageName)) {
+            InputOwnership.OWNED->Unit
+            InputOwnership.AMBIGUOUS->throw ControlFailure(FaultCode.FOCUS_SCOPE,"Editor tasks are shared across displays/users, or the task inventory is truncated")
+            InputOwnership.MISSING->throw ControlFailure(FaultCode.FOCUS_SCOPE,"No owned activity task for this editor")
+            InputOwnership.UNAVAILABLE->throw ControlFailure(FaultCode.FOCUS_SCOPE,"Editor task ownership is unavailable")
+        }
+        val all=windowsOnAllDisplays
+        var focused=false
+        for(i in 0 until all.size()) for(window in all.valueAt(i)) {
+            val root=window.root
+            val pkg=try { root?.packageName?.toString() } finally {
+                @Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) root?.recycle()
+            }
+            if(all.keyAt(i)==w.displayId.value) {
+                if(window.type==AccessibilityWindowInfo.TYPE_APPLICATION && window.isFocused && pkg==packageName) focused=true
+            } else if(pkg==packageName || (window.type==AccessibilityWindowInfo.TYPE_APPLICATION && pkg.isNullOrEmpty())) {
+                throw ControlFailure(FaultCode.FOCUS_SCOPE,"Another display has a matching or unidentified application window")
+            }
+        }
+        if(!focused) throw ControlFailure(FaultCode.FOCUS_SCOPE,"No focused application window belonging to the owned editor")
+        w.checkAlive()
+    }
     private val changes=ConcurrentHashMap<Int,Long>()
     private val activities=ConcurrentHashMap<Int,Pair<String,String>>()
     override fun onServiceConnected() { instance=this }
-    override fun onDestroy() { if(instance===this) instance=null;super.onDestroy() }
-    override fun onUnbind(intent:android.content.Intent?):Boolean { if(instance===this) instance=null;return super.onUnbind(intent) }
+    override fun onDestroy() { editors.finish();if(instance===this) instance=null;super.onDestroy() }
+    override fun onUnbind(intent:android.content.Intent?):Boolean { editors.finish();if(instance===this) instance=null;return super.onUnbind(intent) }
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(event:AccessibilityEvent) {
         changes[event.windowId]=android.os.SystemClock.elapsedRealtime()
@@ -98,6 +127,14 @@ class AndroidUiPort:UiPort {
         w.checkAlive()
         if(epoch!=w.epoch) throw ControlFailure(FaultCode.WORKSPACE_LOST,"Node belongs to a different workspace generation")
         return capture?.handles?.get(item.index)?.takeIf { it.refresh() } ?: throw ControlFailure(FaultCode.NOT_FOUND,"Control disappeared")
+    }
+    override fun focus(workspace:Workspace):EditorFocus {
+        if(android.os.Build.VERSION.SDK_INT<33) return super.focus(workspace)
+        return service().editors.inspect(workspace)
+    }
+    override suspend fun writeFocused(workspace:Workspace,action:Action.WriteFocused):StepReceipt {
+        if(android.os.Build.VERSION.SDK_INT<33) return super.writeFocused(workspace,action)
+        return service().editors.write(workspace,action)
     }
     override fun activate(workspace:Workspace,element:Element):Boolean {
         var item=element

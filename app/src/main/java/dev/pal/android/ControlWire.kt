@@ -11,6 +11,7 @@ sealed interface ControlRequest {
     data class Observe(val allWindows:Boolean):ControlRequest
     data class Query(val selector:Selector):ControlRequest
     data class Execute(val batch:Batch):ControlRequest
+    data object Focus:ControlRequest
     data object Apps:ControlRequest
     data class Screenshot(val maxEdge:Int):ControlRequest
 }
@@ -49,6 +50,7 @@ object ControlWire {
                 val mode=when(p.text("mode")) { "replace"->TextMode.REPLACE;"append"->TextMode.APPEND;else->throw IllegalArgumentException("Unknown text mode") }
                 Action.Write(target(p.objectValue("target")),p.text("text"),mode)
             }
+            "write_focused"->{ p.fields("kind","editor","package","text");Action.WriteFocused(p.text("editor"),p.text("package"),p.text("text")) }
             "tap"->{ p.fields("kind","x","y");Action.Tap(p.number("x"),p.number("y")) }
             "swipe"->{ p.fields("kind","direction","duration_ms");Action.Swipe(Direction.valueOf(p.text("direction").uppercase()),p.number("duration_ms",300).toLong()) }
             "settle"->{ p.fields("kind","quiet_ms","deadline_ms");Action.Settle(p.number("quiet_ms",250).toLong(),p.number("deadline_ms",2000).toLong()) }
@@ -66,6 +68,7 @@ object ControlWire {
             "observe"->{ operation.fields("kind","all_windows");ControlRequest.Observe(operation.flag("all_windows")) }
             "query"->{ operation.fields("kind","selector");ControlRequest.Query(selector(operation.objectValue("selector"))) }
             "execute"->{ operation.fields("kind","actions");ControlRequest.Execute(batch(operation.opt("actions") as? JSONArray ?: throw IllegalArgumentException("actions must be an array"))) }
+            "focus"->{ operation.fields("kind");ControlRequest.Focus }
             "apps"->{ operation.fields("kind");ControlRequest.Apps }
             "screenshot"->{ operation.fields("kind","max_edge");ControlRequest.Screenshot(operation.number("max_edge",1920).also { require(it in 256..1920) }) }
             else->throw IllegalArgumentException("Undeclared control operation")
@@ -89,6 +92,10 @@ object ControlWire {
                 .put("sha256",java.security.MessageDigest.getInstance("SHA-256").digest(image.png).joinToString("") { "%02x".format(it) })
                 .put("base64",android.util.Base64.encodeToString(image.png,android.util.Base64.NO_WRAP)))
             .put("frame_age_ms",image.ageMs)
+    }
+    fun focus(value:EditorFocus):JSONObject=when(value) {
+        is EditorFocus.Ready->JSONObject().put("kind","ready").put("editor",value.editor).put("package",value.packageName).put("field_id",value.fieldId)
+        is EditorFocus.Unavailable->JSONObject().put("kind","unavailable").put("fault",fault(value.fault))
     }
     fun receipt(value:BatchReceipt)=JSONObject().put("steps",JSONArray(value.steps.map { step->when(step) {
         StepReceipt.Applied->JSONObject().put("kind","applied")

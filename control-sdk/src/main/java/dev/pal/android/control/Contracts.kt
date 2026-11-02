@@ -25,6 +25,9 @@ sealed interface Action {
     data class Launch(val packageName:String):Action { init { require(packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+"))) } }
     data class Activate(val target:Target):Action
     data class Write(val target:Target,val text:String,val mode:TextMode):Action
+    data class WriteFocused(val editor:String,val packageName:String,val text:String):Action {
+        init { require(editor.isNotBlank() && editor.length<=64 && packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")) && text.length in 1..16384) }
+    }
     data class Tap(val x:Int,val y:Int):Action { init { require(x>=0 && y>=0) } }
     data class Swipe(val direction:Direction,val durationMs:Long=300):Action { init { require(durationMs in 100..2000) } }
     data class Settle(val quietMs:Long=250,val deadlineMs:Long=2000):Action { init { require(quietMs in 100..2000 && deadlineMs in quietMs..10000) } }
@@ -42,7 +45,7 @@ data class Element(
     fun value(property:Property)=when(property) { Property.TEXT->text;Property.DESCRIPTION->description;Property.RESOURCE_ID->resourceId;Property.CLASS->className }
 }
 data class Frame(val packageName:String,val activity:String,val viewport:Viewport,val epoch:Epoch,val elements:List<Element>,val truncated:Boolean=false)
-enum class FaultCode { BAD_ARGS, NO_HELPER, NO_ACCESSIBILITY, WORKSPACE_LOST, HUMAN_TAKEOVER, NOT_FOUND, AMBIGUOUS_TARGET, ACTION_REJECTED, INPUT_UNSUPPORTED, INPUT_UNVERIFIED, APP_ON_MAIN_SCREEN, LAUNCH_UNVERIFIED, TIMEOUT, UNKNOWN_CMD, EXECUTION_FAILED }
+enum class FaultCode { BAD_ARGS, NO_HELPER, NO_ACCESSIBILITY, WORKSPACE_LOST, HUMAN_TAKEOVER, NOT_FOUND, AMBIGUOUS_TARGET, ACTION_REJECTED, INPUT_UNSUPPORTED, INPUT_UNVERIFIED, FOCUS_MISSING, FOCUS_CHANGED, FOCUS_SCOPE, APP_ON_MAIN_SCREEN, LAUNCH_UNVERIFIED, TIMEOUT, UNKNOWN_CMD, EXECUTION_FAILED }
 class ControlFailure(val code:FaultCode,message:String):RuntimeException(message)
 class AdmissionFailure(val fault:Fault):RuntimeException(fault.message)
 data class Fault(val code:FaultCode,val message:String)
@@ -63,6 +66,12 @@ sealed interface ForegroundApp {
     data class Present(val packageName:String):ForegroundApp
 }
 
+enum class InputOwnership { UNAVAILABLE, OWNED, MISSING, AMBIGUOUS }
+sealed interface EditorFocus {
+    data class Ready(val editor:String,val packageName:String,val fieldId:Int):EditorFocus
+    data class Unavailable(val fault:Fault):EditorFocus
+}
+
 /** A lease is captured once at admission and checked around every external operation. */
 interface Workspace {
     val displayId:DisplayId
@@ -70,12 +79,15 @@ interface Workspace {
     val viewport:Viewport
     fun checkAlive()
     fun foregroundApp():ForegroundApp=ForegroundApp.Unavailable
+    fun inputOwnership(packageName:String):InputOwnership=InputOwnership.UNAVAILABLE
     fun launch(packageName:String)
     fun home()
     fun back():Boolean
     fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Long):Boolean
 }
 interface UiPort {
+    fun focus(workspace:Workspace):EditorFocus=EditorFocus.Unavailable(Fault(FaultCode.INPUT_UNSUPPORTED,"Editor connections require Android 13+"))
+    suspend fun writeFocused(workspace:Workspace,action:Action.WriteFocused):StepReceipt=StepReceipt.Rejected(Fault(FaultCode.INPUT_UNSUPPORTED,"Editor connections are unavailable"))
     fun observe(workspace:Workspace,allWindows:Boolean=false):Frame
     fun activate(workspace:Workspace,element:Element):Boolean
     fun write(workspace:Workspace,element:Element,text:String):Boolean

@@ -42,6 +42,7 @@ class RpcServer(private val context:Context,private val desktop:Desktop,private 
                 is ControlRequest.Query->JSONObject().put("matches",JSONArray(controller.query(operation.selector).map(ControlWire::element)))
                 is ControlRequest.Execute->{ executing=true;ControlWire.receipt(controller.execute(operation.batch)) }
                 is ControlRequest.Screenshot->controller.exclusive { ControlWire.screenshot(desktop.screenshot(operation.maxEdge)) }
+                ControlRequest.Focus->ControlWire.focus(controller.focus())
                 ControlRequest.Apps->{
                     val launchers=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     val apps=context.packageManager.queryIntentActivities(launchers,0).filter { it.activityInfo.packageName!=context.packageName }

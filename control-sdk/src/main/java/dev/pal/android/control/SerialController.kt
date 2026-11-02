@@ -10,6 +10,7 @@ class Controller(private val workspace:()->Workspace,private val ui:UiPort=Andro
     private val gate=Mutex()
     suspend fun <T> exclusive(block:()->T):T=gate.withLock { block() }
     suspend fun observe(allWindows:Boolean=false):Frame=gate.withLock { val w=lease();ui.observe(w,allWindows).also { w.checkAlive() } }
+    suspend fun focus():EditorFocus=gate.withLock { ui.focus(lease()) }
     suspend fun query(target:Selector):List<Element> = gate.withLock { val w=lease();matching(ui.observe(w),target).also { w.checkAlive() } }
     suspend fun execute(batch:Batch):BatchReceipt=gate.withLock {
         val w=try {
@@ -22,42 +23,45 @@ class Controller(private val workspace:()->Workspace,private val ui:UiPort=Andro
             var issued=false
             val result=try {
                 w.checkAlive()
-                when(action) {
-                    is Action.Launch -> { issued=true;w.launch(action.packageName);await(w,3000) {
-                        when(val app=w.foregroundApp()) {
-                            ForegroundApp.Unavailable->ui.observe(w).packageName==action.packageName
-                            ForegroundApp.Empty->false
-                            is ForegroundApp.Present->app.packageName==action.packageName
+                if(action is Action.WriteFocused) ui.writeFocused(w,action) else {
+                    when(action) {
+                        is Action.WriteFocused->error("Focused writes have a separate dispatch receipt")
+                        is Action.Launch -> { issued=true;w.launch(action.packageName);await(w,3000) {
+                            when(val app=w.foregroundApp()) {
+                                ForegroundApp.Unavailable->ui.observe(w).packageName==action.packageName
+                                ForegroundApp.Empty->false
+                                is ForegroundApp.Present->app.packageName==action.packageName
+                            }
+                        } }
+                        is Action.Activate -> { val item=resolve(w,action.target);issued=true;checkApplied(ui.activate(w,item)) }
+                        is Action.Write -> {
+                            val item=resolve(w,action.target)
+                            if(!item.editable) throw ControlFailure(FaultCode.INPUT_UNSUPPORTED,"Target is not editable")
+                            if(item.password && action.mode==TextMode.APPEND) throw ControlFailure(FaultCode.INPUT_UNSUPPORTED,"Unreadable password cannot be appended")
+                            val wanted=(if(action.mode==TextMode.APPEND) item.text else "")+action.text
+                            issued=true;checkApplied(ui.write(w,item,wanted))
+                            if(!item.password) await(w,1000) { resolve(w,action.target).text==wanted }
                         }
-                    } }
-                    is Action.Activate -> { val item=resolve(w,action.target);issued=true;checkApplied(ui.activate(w,item)) }
-                    is Action.Write -> {
-                        val item=resolve(w,action.target)
-                        if(!item.editable) throw ControlFailure(FaultCode.INPUT_UNSUPPORTED,"Target is not editable")
-                        if(item.password && action.mode==TextMode.APPEND) throw ControlFailure(FaultCode.INPUT_UNSUPPORTED,"Unreadable password cannot be appended")
-                        val wanted=(if(action.mode==TextMode.APPEND) item.text else "")+action.text
-                        issued=true;checkApplied(ui.write(w,item,wanted))
-                        if(!item.password) await(w,1000) { resolve(w,action.target).text==wanted }
-                    }
-                    is Action.Tap -> {
-                        require(action.x<w.viewport.width && action.y<w.viewport.height) { "Point is outside workspace" }
-                        issued=true;checkApplied(w.gesture(action.x,action.y,action.x,action.y,50))
-                    }
-                    is Action.Swipe -> {
-                        val x=w.viewport.width;val y=w.viewport.height
-                        val points=when(action.direction) {
-                            Direction.UP->intArrayOf(x/2,y*4/5,x/2,y/5)
-                            Direction.DOWN->intArrayOf(x/2,y/5,x/2,y*4/5)
-                            Direction.LEFT->intArrayOf(x*4/5,y/2,x/5,y/2)
-                            Direction.RIGHT->intArrayOf(x/5,y/2,x*4/5,y/2)
+                        is Action.Tap -> {
+                            require(action.x<w.viewport.width && action.y<w.viewport.height) { "Point is outside workspace" }
+                            issued=true;checkApplied(w.gesture(action.x,action.y,action.x,action.y,50))
                         }
-                        issued=true;checkApplied(w.gesture(points[0],points[1],points[2],points[3],action.durationMs))
+                        is Action.Swipe -> {
+                            val x=w.viewport.width;val y=w.viewport.height
+                            val points=when(action.direction) {
+                                Direction.UP->intArrayOf(x/2,y*4/5,x/2,y/5)
+                                Direction.DOWN->intArrayOf(x/2,y/5,x/2,y*4/5)
+                                Direction.LEFT->intArrayOf(x*4/5,y/2,x/5,y/2)
+                                Direction.RIGHT->intArrayOf(x/5,y/2,x*4/5,y/2)
+                            }
+                            issued=true;checkApplied(w.gesture(points[0],points[1],points[2],points[3],action.durationMs))
+                        }
+                        is Action.Settle -> settle(w,action)
+                        Action.Back -> { issued=true;checkApplied(w.back()) }
+                        Action.Home -> { issued=true;w.home() }
                     }
-                    is Action.Settle -> settle(w,action)
-                    Action.Back -> { issued=true;checkApplied(w.back()) }
-                    Action.Home -> { issued=true;w.home() }
+                    w.checkAlive();StepReceipt.Applied
                 }
-                w.checkAlive();StepReceipt.Applied
             } catch(e:Exception) { if(issued) StepReceipt.Indeterminate(e.asFault()) else StepReceipt.Rejected(e.asFault()) }
             receipts+=result
             if(result !is StepReceipt.Applied) break

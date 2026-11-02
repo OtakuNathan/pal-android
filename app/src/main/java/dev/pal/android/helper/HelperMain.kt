@@ -41,6 +41,7 @@ object HelperMain {
             @Synchronized override fun moveTask(task:Int,id:Int) { authorized();require(id==0 || id==surface?.display?.displayId);platform.tasks.move(task,id) }
             @Synchronized override fun wake(id:Int):Boolean { owned(id);return platform.wake(id) }
             @Synchronized override fun isOnMainScreen(packageName:String):Boolean { authorized();check(surface!=null);return platform.tasks.isOnMainScreen(packageName) }
+            @Synchronized override fun editorOwnership(id:Int,packageName:String):Int { owned(id);return platform.tasks.editorOwnership(id,packageName) }
             @Synchronized override fun topActivity(id:Int):android.content.ComponentName? { owned(id);return platform.tasks.topActivity(id) }
             @Synchronized override fun shutdown() { authorized();surface?.release();surface=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
         }

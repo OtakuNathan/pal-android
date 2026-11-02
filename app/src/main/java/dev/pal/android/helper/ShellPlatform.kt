@@ -99,6 +99,20 @@ internal class TaskService(private val context:Context,private val user:Int) {
                 (taskType.getField("topActivity").get(it) as? ComponentName)?.packageName==packageName
         }
     }
+    // An editor's package alone cannot identify its display. Refuse even an
+    // inactive same-package task elsewhere, including another Android user.
+    fun editorOwnership(display:Int,packageName:String):Int {
+        val inventory=tasks(-1).filterNotNull()
+        if(inventory.size>=100) return IPalShell.EDITOR_AMBIGUOUS
+        val matching=inventory.filter { task->
+            listOf("baseActivity","topActivity").any { field->
+                (taskType.getField(field).get(task) as? ComponentName)?.packageName==packageName
+            }
+        }
+        if(matching.isEmpty()) return IPalShell.EDITOR_MISSING
+        if(matching.any { displayField.getInt(it)!=display || taskType.getField("userId").getInt(it)!=user }) return IPalShell.EDITOR_AMBIGUOUS
+        return IPalShell.EDITOR_OWNED
+    }
     fun move(task:Int,display:Int) {
         val id=if(stackField==null) task else {
             val item=tasks(-1).filterNotNull().firstOrNull { taskField.getInt(it)==task } ?: error("Task is no longer available")

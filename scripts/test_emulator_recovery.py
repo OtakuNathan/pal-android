@@ -64,6 +64,11 @@ class Host:
 
 async def run(soak_seconds, report):
     assert await adb("shell", "getprop", "ro.kernel.qemu") == "1", "Refusing to seed or reboot a real phone"
+    # Android 11/13 SELinux forbids runas_app -> untrusted_app SIGKILL even
+    # for the same uid. Disposable AOSP CI images support a root shell.
+    await adb("root")
+    await adb("wait-for-device")
+    assert await adb("shell", "id", "-u") == "0", "Process-death acceptance requires a disposable rootable emulator"
     host = Host()
     server = await serve(host.connection, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
@@ -118,7 +123,7 @@ async def run(soak_seconds, report):
         await adb("shell", "input", "keyevent", "3")
         old_pid = await adb("shell", "pidof", PACKAGE)
         assert re.fullmatch(r"[0-9]+", old_pid), "Expected one app process"
-        await adb("shell", "run-as", PACKAGE, "kill", "-9", old_pid)
+        await adb("shell", "kill", "-9", old_pid)
         async def restarted():
             info = await connected()
             return info if info and info["session"] != initial["session"] else False

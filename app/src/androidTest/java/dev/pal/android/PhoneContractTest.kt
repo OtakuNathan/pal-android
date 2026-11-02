@@ -78,7 +78,10 @@ class PhoneContractTest {
             val button=runBlocking { controller.query(target) }.single()
             val tap=runBlocking { controller.execute(Batch.of(listOf(Action.Tap(button.bounds.centerX,button.bounds.centerY)))) }
             assertEquals(StepReceipt.Applied,tap.steps.single())
-            assertTrue((tap.observation as Observation.Present).frame.elements.any { it.text=="2" })
+            assertTrue(tap.observation is Observation.Present)
+            // Gesture admission is asynchronous. Observe until the app has
+            // consumed it; never replay the tap while waiting for readback.
+            eventually("coordinate tap readback") { runBlocking { controller.observe().elements.any { it.text=="2" } } }
             assertTrue(runBlocking { controller.observe().elements.any { it.text=="你好 Pal" } })
             if(android.os.Build.VERSION.SDK_INT>=36) {
                 val manager=context.getSystemService(android.hardware.display.DisplayManager::class.java)

@@ -19,7 +19,7 @@ TOKEN = "disposable-emulator-fixture-not-a-user-credential"
 async def adb(*arguments, timeout=30):
     result = await asyncio.to_thread(subprocess.run, ["adb", *arguments], capture_output=True, text=True, timeout=timeout)
     if result.returncode:
-        raise RuntimeError(f"adb {arguments[0]} failed: {result.stderr[-400:]}")
+        raise RuntimeError(f"adb {arguments[0]} failed: {result.stderr[-2000:]}")
     return result.stdout.strip()
 
 

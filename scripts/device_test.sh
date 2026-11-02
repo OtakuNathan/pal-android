@@ -16,4 +16,8 @@ cleanup() {
 }
 trap cleanup EXIT
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.pal.android.UnattendedRecoveryTest --stacktrace
+# UTP uninstalls its target and runner after connected tests; the external boot
+# harness needs both packages to remain installed across separate invocations.
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 python3 scripts/test_emulator_recovery.py

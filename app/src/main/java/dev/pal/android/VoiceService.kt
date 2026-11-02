@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 class VoiceService:Service() {
     companion object {
+        private const val DIAGNOSTIC_TAG="PalVoiceDiagnostic"
         private val current=MutableStateFlow<VoicePhase>(VoicePhase.Disabled)
         val phase=current.asStateFlow()
         fun unavailable(reason:String) { current.value=VoicePhase.Failed(reason) }
@@ -113,7 +114,9 @@ class VoiceService:Service() {
                         current.value=VoicePhase.Listening(VoiceOutcome.Rejected("本段语音不足以验证声纹"));continue
                     }
                     val similarity=SpeakerMath.similarity(embedding,profile.embedding.toFloatArray())
-                    if(Log.isLoggable("PalVoiceDiagnostic",Log.DEBUG)) Log.d("PalVoiceDiagnostic","speaker seconds=${audio.size/16000.0} cosine=$similarity threshold=0.6")
+                    if(Log.isLoggable(DIAGNOSTIC_TAG,Log.DEBUG)) {
+                        Log.d(DIAGNOSTIC_TAG,"speaker seconds=${audio.size/16000.0} cosine=$similarity threshold=0.6")
+                    }
                     if(similarity<.60) {
                         current.value=VoicePhase.Listening(VoiceOutcome.Rejected("声音与已录入声纹不符"));continue
                     }

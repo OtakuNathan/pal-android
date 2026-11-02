@@ -57,7 +57,7 @@ class PhoneContractTest {
         val process=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java).invoke(automation,launcher) as Array<ParcelFileDescriptor>
         ParcelFileDescriptor.AutoCloseOutputStream(process[1]).use { it.write(script.toByteArray());it.flush() }
         var desktop:Desktop?=null
-        fun eventually(message:String,condition:()->Boolean) { val end=SystemClock.elapsedRealtime()+15000;while(!condition()) { check(SystemClock.elapsedRealtime()<end) { "$message (helper=${HelperProvider.shell!=null}, accessibility=${ControlAccessibilityService.instance!=null})" };Thread.sleep(50) } }
+        fun eventually(message:String,details:()->String={""},condition:()->Boolean) { val end=SystemClock.elapsedRealtime()+15000;while(!condition()) { check(SystemClock.elapsedRealtime()<end) { "$message ${details()} (helper=${HelperProvider.shell!=null}, accessibility=${ControlAccessibilityService.instance!=null})" };Thread.sleep(50) } }
         try {
             eventually("helper/accessibility startup") { HelperProvider.shell!=null && ControlAccessibilityService.instance!=null }
             val owner=HelperProvider.shell!!
@@ -166,8 +166,11 @@ class PhoneContractTest {
             } else {
                 val editorPackage=instrument.context.packageName
                 owner.launch(current.displayId,editorPackage,"dev.pal.android.HiddenEditorActivity")
+                eventually("hidden editor activity") { runBlocking { controller.observe().packageName==editorPackage } }
+                val focusTap=runBlocking { controller.execute(Batch.of(listOf(Action.Tap(200,200)))) }
+                assertEquals(StepReceipt.Applied,focusTap.steps.single())
                 var focused:EditorFocus=EditorFocus.Unavailable(Fault(FaultCode.FOCUS_MISSING,"starting"))
-                eventually("hidden editor input session") { focused=runBlocking { controller.focus() };focused is EditorFocus.Ready }
+                eventually("hidden editor input session",details={focused.toString()}) { focused=runBlocking { controller.focus() };focused is EditorFocus.Ready }
                 val ready=focused as EditorFocus.Ready
                 assertEquals(editorPackage,ready.packageName)
                 assertTrue("fixture must expose no editable node",runBlocking { controller.observe().elements.none { it.editable } })

@@ -5,7 +5,6 @@ interface IPalShell {
  const int EDITOR_OWNED = 1;
  const int EDITOR_MISSING = 2;
  const int EDITOR_AMBIGUOUS = 3;
- int editorOwnership(int displayId, String packageName);
  int createDisplay(in Surface surface, int width, int height, int dpi);
  void releaseDisplay();
  boolean gesture(int displayId, int x1, int y1, int x2, int y2, long duration);
@@ -17,4 +16,5 @@ interface IPalShell {
  boolean wake(int displayId);
  ComponentName topActivity(int displayId);
  boolean isOnMainScreen(String packageName);
+ int editorOwnership(int displayId, String packageName);
 }

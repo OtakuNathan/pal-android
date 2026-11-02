@@ -174,7 +174,32 @@ class MainActivity:Activity() {
         }
         root.label("在系统配对窗口保持打开时，下拉 Pal 通知输入配对端口和六位码。ADB 仅用于启动后台桌面 helper。")
         val connectionPort=EditText(this).apply { hint="无线调试连接端口（自动发现失败时填写）";inputType=2 };root.addView(connectionPort)
-        root.button("保存连接端口并恢复桌面") { connectionPort.text.toString().toIntOrNull()?.takeIf { it in 1..65535 }?.let { Bootstrap(this).connectionPort(it);startHost() } }
+        val recovery=Button(this).apply { text="保存连接端口并恢复桌面" };root.addView(recovery)
+        val recoveryResult=TextView(this);root.addView(recoveryResult)
+        recovery.setOnClickListener {
+            val port=connectionPort.text.toString().trim().toIntOrNull()?.takeIf { it in 1..65535 }
+            if(port==null) { recoveryResult.text="请输入 1–65535 的连接端口（不是配对端口）";return@setOnClickListener }
+            recovery.isEnabled=false;recoveryResult.text="正在连接 helper 并恢复后台桌面…"
+            scope.launch {
+                try {
+                    Bootstrap(this@MainActivity).connectionPort(port);startHost()
+                    withTimeout(30000) {
+                        while(HostService.instance==null) delay(50)
+                        val host=HostService.instance!!
+                        withContext(Dispatchers.IO) {
+                            Bootstrap(this@MainActivity).restore()
+                            host.rpc.controller.exclusive { host.desktop.ensure();host.desktop.capture() }
+                        }
+                    }
+                    recoveryResult.text=if(dev.pal.android.control.ControlAccessibilityService.instance==null)
+                        "后台桌面已恢复；请开启或重新连接 Pal 无障碍"
+                    else "helper 已连接，后台桌面已恢复"
+                } catch(e:TimeoutCancellationException) { recoveryResult.text="恢复超时，请确认无线调试已开启，连接端口仍然有效" }
+                catch(e:CancellationException) { throw e }
+                catch(e:Exception) { recoveryResult.text="恢复失败：${e.message ?: e.javaClass.simpleName}" }
+                finally { recovery.isEnabled=true }
+            }
+        }
         root.button("复制手机 RPC 配置") {
             val secret=prefs.getString("token",null) ?: return@button
             val addresses=java.net.NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.inetAddresses.asSequence() }.filter { it is java.net.Inet4Address && !it.isLoopbackAddress }.mapNotNull { it.hostAddress }.toList()

@@ -450,3 +450,67 @@ Validation:
 All device operations used wireless ADB. No USB reset/re-enumeration, personal
 phone power experiments, new enrollment or human voice-capture test was used.
 The dedicated phone was returned to the first wizard sample without recording.
+
+## 0.4.9: editor-session input, prepared without phone activation
+
+Pal implementation `8e4c462b` (android_browser 0.5.0; documentation `cdd05562`)
+and Android `a3df182` add read-only `android_focus` and the existing
+`android_act` input variant `by=focus`. No global tool definitions change.
+The service uses Android's API 33 accessibility input-method connection without
+changing the default keyboard or clipboard. An editor lease survives unchanged
+focus observations but is revoked on restart, finish or service teardown.
+Writes revalidate owned task/window/workspace scope; same-package tasks on
+another display/user and incomplete ownership evidence refuse input. Bounded
+matching editor readback is required for an applied receipt. An unknown result
+after dispatch invalidates the lease and stops the batch without replay.
+
+This is not an Android 16 background WeChat acceptance. In the API 33 emulator,
+a separate test-APK activity hides every editable accessibility node while
+retaining a real EditText input connection. It accepted Chinese/emoji through
+the production focused-input path and rejected the lease after leaving.
+In the API 36 emulator, the same activity received window focus and a tap but
+no editor connection. AOSP Android 16's
+[WMS IME-client check](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/services/core/java/com/android/server/wm/WindowManagerService.java)
+requires the top-focused display, whereas Pal's API 34+ display cannot steal
+that global focus. The API 36 contract therefore requires unavailable focus,
+rejected forged-lease input, a stopped batch and retained main-screen focus.
+The implementation does not change isolation policy to obtain an editor.
+Actual Vivo/OEM and WeChat support remains unverified.
+
+The earlier API 36 run also exposed a wake screenshot arriving during a
+transition longer than 300 ms. Wake snapshots now wait the full bounded one
+second; normal screenshot quiet detection and the three-second fresh-frame
+deadline remain. There is no pixel-color filter. The existing first-frame
+nonblank assertions remain in the instrumentation suite.
+
+Local Pal adapter/pairing and architecture checks passed 53 tests; companion
+integration passed 21. The full
+[Pal CI](https://github.com/OtakuNathan/Pal/actions/runs/41479727075)
+did not pass: three Linux sandbox suites failed to start the isolated Python
+interpreter (missing `libpython3.12.so.1.0` or its executable), and fail-fast
+cancelled two macOS suites. Domain typing, core-a on both systems and macOS
+bunshin-a passed. This task does not change the sandbox implementation.
+
+The new APK/plugin are staged only. Both phones remain on 0.4.8 and the live
+android_browser plugin on 0.4.0; no installation, plugin reload, phone input,
+USB operation, host restart or human voice test was performed for this change.
+
+Artifacts prepared from the final source:
+
+- `Pal-Android-0.4.9-a3df182.apk` (code 13), SHA-256
+  `d636498e65f4e83f8cbaa874ab5690f8ef541a1a9c315a48c75327539d3947e8`.
+- `Pal-Android-browser-0.5.0.palpkg`, SHA-256
+  `dc58b51cb7cb18a734564247e47b91f9cb859eb56e5ed77dd9465056bd7c12f9`.
+
+The [final Android workflow](https://github.com/OtakuNathan/pal-android/actions/runs/41487532189)
+passed all five jobs: build/lint, all 42 JVM tests (including 12 editor-session
+tests), and all 55 Python companion/adapter checks. Final API 30, 33 and 36 each passed
+all 14 instrumentation cases with no failures/skips, plus external screen-off,
+process-death, persisted cold-boot, voice-resume and identity/preferences checks;
+none replayed an input. API 33 includes real hidden-node Chinese/emoji input and
+stale-lease rejection. API 36 includes the unavailable-editor/main-focus
+contract and the unchanged screenshot wake assertions. The earlier `e2d77f7` API 30 and 33 runs each
+passed all 14 instrumentation cases and external recovery checks; its API 36
+run provided the unavailable-editor evidence described above. Final-run API 33
+initially failed before tests because the NDK download was a corrupt archive;
+rerunning only that job passed without source changes.

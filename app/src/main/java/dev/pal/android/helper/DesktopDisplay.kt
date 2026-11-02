@@ -82,7 +82,7 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
         val result=CompletableFuture<DesktopImage>()
         val started=SystemClock.uptimeMillis()
         val until=started+3000
-        val earliest=started+if(afterFrame>=0) 300 else 0
+        val earliest=started+if(afterFrame>=0) 1000 else 0
         val settleUntil=started+1000
         val attempt=object:Runnable { override fun run() {
             if(result.isDone) return

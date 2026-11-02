@@ -282,3 +282,25 @@ persisted-AVD cold-boot, identity/preferences and post-open microphone checks.
 These boot checks use actual new kernels and boot receivers, not injected boot
 broadcasts or restored snapshots. The real Vivo separately passed the wireless
 Android reboot described above. Human voiceprint acceptance remains pending.
+
+## 0.4.4: current SVG artwork
+
+The former GLB was a legacy avatar, not the desktop's current artwork. Version
+0.4.4 vendors the SVG from `desktop_avatar/client/js/pal-svg-avatar.js` at
+`2f53e88`; the checked-out source matches the active desktop provider byte for
+byte (source SHA-256
+`2997f44ac4a68c86a005af0ebce167bf30c2b352522b025d80984e44275b5f6f`).
+An asset manifest records its provenance and the two extraction adaptations.
+Android renders it through native Canvas paths, gradients and state animation.
+The GLB, Filament dependencies and their unused notice were removed.
+
+[CI for 7939097](https://github.com/OtakuNathan/pal-android/actions/runs/41411329888)
+passed build/lint, 26 JVM tests, 21 companion/Pal integration checks and 14
+ordinary instrumentation tests on each of API 30, 33 and 36, including native
+SVG rendering for every activity mode. The existing external lifecycle checks
+also passed on all three emulator versions. The packaged APK contains the SVG
+and no GLB, Filament or gltfio entries. APK SHA-256:
+`782bbcf8bc690627b19c3211bf7f33b833cb656398af7a3599f16c168539ccfe`.
+
+The dedicated Vivo remains on 0.4.3 while Pal is active. These results do not
+claim a 0.4.4 installation or visual acceptance on that physical phone.

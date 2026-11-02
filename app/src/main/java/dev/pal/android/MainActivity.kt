@@ -86,11 +86,32 @@ class MainActivity:Activity() {
     }
     private fun desktop() {
         val root=column();val status=TextView(this);root.addView(status)
-        root.button("接管当前应用") { scope.launch { runCatching { HostService.instance!!.rpc.controller.exclusive { HostService.instance!!.desktop.takeOver() } }.onFailure { status.text=it.message } } }
-        root.button("交还 Pal") { scope.launch { runCatching { HostService.instance!!.rpc.controller.exclusive { HostService.instance!!.desktop.returnControl() } }.onFailure { status.text=it.message } } }
+        val result=TextView(this)
+        var handingOver=false
+        val buttons=ArrayList<Button>()
+        fun handover(label:String,success:String,action:(Desktop)->Unit) {
+            val button=Button(this).apply { text=label }
+            buttons+=button;root.addView(button)
+            button.setOnClickListener {
+                if(handingOver) return@setOnClickListener
+                handingOver=true;buttons.forEach { it.isEnabled=false };result.text="正在交接…"
+                scope.launch {
+                    try {
+                        val host=HostService.instance ?: error("请先启动 Pal")
+                        withContext(Dispatchers.IO) { host.rpc.controller.exclusive { action(host.desktop) } }
+                        result.text=success
+                    } catch(e:CancellationException) { throw e }
+                    catch(e:Exception) { result.text="交接失败：${e.message ?: e.javaClass.simpleName}" }
+                    finally { handingOver=false;buttons.forEach { it.isEnabled=true } }
+                }
+            }
+        }
+        handover("接管当前应用","已由你接管，Pal 暂停控制",Desktop::takeOver)
+        handover("交还 Pal","已交还 Pal",Desktop::returnControl)
+        root.addView(result)
         val image=ImageView(this).apply { adjustViewBounds=true };root.addView(image,LinearLayout.LayoutParams(-1,0,1f));show(root);desktopVisible=true
         val update=object:Runnable { override fun run() {
-            val host=HostService.instance;status.text=host?.health ?: "请先启动 Pal"
+            val host=HostService.instance;status.text=host?.let { it.health+when { it.desktop.display==null->"\n桌面尚未就绪";it.desktop.paused->"\n桌面正由你接管";else->"\n桌面由 Pal 控制" } } ?: "请先启动 Pal"
             val display=host?.desktop?.display
             if(preview!==display) { preview?.preview(false);preview=display }
             display?.preview(resumed);image.setImageBitmap(display?.frames?.value);handler.postDelayed(this,333)

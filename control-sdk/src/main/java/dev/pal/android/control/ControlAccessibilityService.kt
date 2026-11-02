@@ -51,19 +51,29 @@ class ControlAccessibilityService:AccessibilityService() {
                 Rect(r.left,r.top,r.right,r.bottom),node.isClickable,node.isEditable,password,node.isScrollable,node.isEnabled,node.isVisibleToUser,node.isChecked)
             handles[index]=node
             if(pkg.isEmpty()) pkg=node.packageName?.toString().orEmpty()
-            for(child in 0 until node.childCount) { if(items.size>=10000) { truncated=true;break };node.getChild(child)?.let { visit(it,index,depth+1) } }
+            for(child in 0 until node.childCount) {
+                if(items.size>=10000) { truncated=true;break }
+                val next=node.getChild(child)
+                if(next==null) truncated=true else visit(next,index,depth+1)
+            }
+        }
+        fun liveRoot(window:AccessibilityWindowInfo):AccessibilityNodeInfo? {
+            val root=window.root ?: return null
+            if(root.refresh()) return root
+            @Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) root.recycle()
+            return null
         }
         val windows=windowsOnAllDisplays[display.value].orEmpty().sortedByDescending { it.layer }
         // App identity belongs to an application window, not a keyboard or
         // system overlay that happens to occupy a higher surface layer.
         val appWindow=windows.firstOrNull { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }
-        val appRoot=appWindow?.root
+        val appRoot=appWindow?.let(::liveRoot)
         pkg=appRoot?.packageName?.toString().orEmpty()
         for(window in windows) {
             if(!all && window.type!=AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
             // Read the app root once: a resume transition can replace it
             // between identity lookup and traversal of the same window.
-            (if(window.id==appWindow?.id) appRoot else window.root)?.let { visit(it,null,0) }
+            (if(window.id==appWindow?.id) appRoot else liveRoot(window))?.let { visit(it,null,0) }
         }
         return Capture(items,handles,pkg,truncated)
     }

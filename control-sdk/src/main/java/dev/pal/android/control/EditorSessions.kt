@@ -25,11 +25,14 @@ internal class EditorSessions(private val scope:(Workspace,String)->Unit,private
     }
     @Synchronized fun finish() { session=null;binding=null }
     fun inspect(w:Workspace):EditorFocus=try {
-        val current=synchronized(this) { session } ?: throw ControlFailure(FaultCode.FOCUS_MISSING,"No active editor input connection")
+        val (candidate,previous)=synchronized(this) { session to binding }
+        val current=candidate ?: throw ControlFailure(FaultCode.FOCUS_MISSING,"No active editor input connection")
         guard(w,current)
+        val reusable=previous!=null && previous.session===current && sameScope(previous.workspace,w) && runCatching { previous.workspace.checkAlive() }.isSuccess
         synchronized(this) {
             if(session!==current) throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor changed during ownership inspection")
-            val bound=Binding(UUID.randomUUID().toString(),current,w).also { binding=it }
+            val bound=if(reusable && binding===previous) requireNotNull(previous)
+                else Binding(UUID.randomUUID().toString(),current,w).also { binding=it }
             EditorFocus.Ready(bound.token,current.descriptor.packageName,current.descriptor.fieldId)
         }
     } catch(e:Exception) { synchronized(this) { binding=null };EditorFocus.Unavailable(e.asFault()) }

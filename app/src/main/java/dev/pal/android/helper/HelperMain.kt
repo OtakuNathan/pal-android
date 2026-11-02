@@ -39,6 +39,7 @@ object HelperMain {
             @Synchronized override fun launch(id:Int,packageName:String,component:String) { owned(id);platform.tasks.launch(id,packageName,component) }
             @Synchronized override fun topTask(id:Int):Int { authorized();require(id==0 || id==surface?.display?.displayId);return platform.tasks.top(id) }
             @Synchronized override fun moveTask(task:Int,id:Int) { authorized();require(id==0 || id==surface?.display?.displayId);platform.tasks.move(task,id) }
+            @Synchronized override fun wake(id:Int):Boolean { owned(id);return platform.wake(id) }
             @Synchronized override fun shutdown() { authorized();surface?.release();surface=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
         }
         val response=try { handoff(platform,pkg,uid,nonce,service) } catch(e:Exception) { android.util.Log.e("PalHelper","Authenticated handoff failed",e);return } ?: return

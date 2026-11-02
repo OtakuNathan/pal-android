@@ -35,6 +35,14 @@ class Desktop(private val context:Context) {
             is State.Human->throw ControlFailure(FaultCode.HUMAN_TAKEOVER,"桌面正由人操作")
             is State.Running->s.session
         }
+        if(current.shell.wake(current.display.displayId)) {
+            // Power state precedes the accessibility window publication. Wait
+            // only after a real wake, so an idle model turn cannot yield a
+            // stale empty snapshot of an app that is already on this display.
+            val until=android.os.SystemClock.uptimeMillis()+1000
+            while(ControlAccessibilityService.instance?.windowsOnAllDisplays?.get(current.display.displayId).orEmpty().none { it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } && android.os.SystemClock.uptimeMillis()<until)
+                android.os.SystemClock.sleep(20)
+        }
         return object:Workspace {
             override val displayId=DisplayId.background(current.display.displayId)
             override val epoch=current.epoch

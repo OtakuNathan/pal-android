@@ -10,6 +10,9 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.Display
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -43,6 +46,20 @@ internal class ShellPlatform(val user:Int) {
     fun isolateIme(display:Int) {
         if(Build.VERSION.SDK_INT>=31) windows.javaClass.getMethod("setDisplayImePolicy",Int::class.java,Int::class.java).call(windows,display,0)
         else windows.javaClass.getMethod("setShouldShowIme",Int::class.java,Boolean::class.java).call(windows,display,true)
+    }
+    /** Android 16 can suspend an independent display group while the main screen is awake. */
+    fun wake(display:Int):Boolean {
+        require(display>0)
+        if(Build.VERSION.SDK_INT<36) return false
+        val current=displays.getDisplay(display) ?: error("Workspace display is gone")
+        if(current.state==Display.STATE_ON) return false
+        val power=context.getSystemService(PowerManager::class.java)
+        PowerManager::class.java.getMethod("wakeUp",Long::class.javaPrimitiveType,Int::class.javaPrimitiveType,String::class.java,Int::class.javaPrimitiveType)
+            .call(power,SystemClock.uptimeMillis(),2,"Pal:workspace",display)
+        val until=SystemClock.uptimeMillis()+1000
+        while(displays.getDisplay(display)?.state!=Display.STATE_ON && SystemClock.uptimeMillis()<until) SystemClock.sleep(20)
+        check(displays.getDisplay(display)?.state==Display.STATE_ON) { "Android did not wake the workspace display" }
+        return true
     }
 }
 

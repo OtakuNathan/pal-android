@@ -66,7 +66,8 @@ class PhoneContractTest {
                 override fun back()=owner.key(displayId.value,android.view.KeyEvent.KEYCODE_BACK)
                 override fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Long)=owner.gesture(displayId.value,x1,y1,x2,y2,durationMs)
             }
-            val controller=Controller(workspace={lease})
+            val controller=Controller(workspace={owner.wake(current.displayId);lease})
+            assertTrue("helper must reject waking the user's main display",runCatching { owner.wake(0) }.isFailure)
             val service=ControlAccessibilityService.instance!!
             val mainFocus=service.windowsOnAllDisplays[0].orEmpty().firstOrNull { it.isFocused }?.id
             val started=SystemClock.elapsedRealtimeNanos()

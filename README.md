@@ -13,11 +13,11 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 - `app`：原生 UI、手机 HTTP、后台 display 生命周期、按需预览、本地语音与 ADB bootstrap。
 - `pal-plugin`：独立的 `android_companion` channel。输入排队、Core 接纳、最终回复分别有明确状态；不依赖桌宠服务，也不经 TTY 调试 socket。
 
-后台 display 保持常驻。预览只在桌面页可见时生成，始终只持有最新一帧，关闭页面后不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
+后台 display 保持常驻。Android 16 的独立显示组可能自行休眠；每次控制或观察前只唤醒属于 Pal 的后台屏，不唤醒主屏、不持有全局亮屏锁。预览只在桌面页可见时生成，始终只持有最新一帧，关闭页面后不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.4、android_companion 0.3.2、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.5、android_companion 0.3.2、Pal android_browser 0.3.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。

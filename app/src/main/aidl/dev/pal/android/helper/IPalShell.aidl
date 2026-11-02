@@ -9,4 +9,5 @@ interface IPalShell {
  void shutdown();
  int topTask(int displayId);
  void moveTask(int taskId, int displayId);
+ boolean wake(int displayId);
 }

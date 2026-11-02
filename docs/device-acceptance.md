@@ -304,3 +304,25 @@ and no GLB, Filament or gltfio entries. APK SHA-256:
 
 The dedicated Vivo remains on 0.4.3 while Pal is active. These results do not
 claim a 0.4.4 installation or visual acceptance on that physical phone.
+
+## V2520A background-display sleep investigation
+
+The paired V2520A running 0.4.3 reproduced `TIMEOUT` after a calculator launch.
+ActivityManager placed the calculator on Pal's display 10, while the main screen
+remained in Pal. DisplayManager reported that background display as `OFF`;
+accessibility returned an empty frame. This reproduction does not support the
+earlier hypothesis that launch options were ignored and the app went to the main
+screen. The dedicated Vivo's background display reported `ON` under the same flags.
+
+A temporary shell probe called Android 16's display-scoped `PowerManager.wakeUp`.
+Without relaunching or moving the calculator task, the next native observation
+returned its package, activity and 53 controls in 0.558 seconds. A display-scoped
+screen wake lock did not wake this OEM's display; it is not used by the fix.
+
+Version 0.4.5 adds an owned-display wake operation to the private helper contract.
+Admission to observation, query or execution wakes a sleeping Android 16 workspace
+and briefly waits for accessibility window publication. The helper rejects
+display 0 and any unowned display; older Android versions keep their existing
+path. This introduces no global power setting, keep-awake loop or action replay.
+Physical-device installation and idle-recovery acceptance for this build are
+pending; the successful probe is a diagnosis, not installed-fix acceptance.

@@ -50,23 +50,14 @@ class PhoneContractTest {
         @Suppress("UNCHECKED_CAST")
         val process=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java).invoke(automation,launcher) as Array<ParcelFileDescriptor>
         ParcelFileDescriptor.AutoCloseOutputStream(process[1]).use { it.write(script.toByteArray());it.flush() }
-        var display:DesktopDisplay?=null
+        var desktop:Desktop?=null
         fun eventually(message:String,condition:()->Boolean) { val end=SystemClock.elapsedRealtime()+15000;while(!condition()) { check(SystemClock.elapsedRealtime()<end) { "$message (helper=${HelperProvider.shell!=null}, accessibility=${ControlAccessibilityService.instance!=null})" };Thread.sleep(50) } }
         try {
             eventually("helper/accessibility startup") { HelperProvider.shell!=null && ControlAccessibilityService.instance!=null }
             val owner=HelperProvider.shell!!
-            display=DesktopDisplay(owner,640,960,240);val current=display
-            val lease=object:Workspace {
-                override val displayId=DisplayId.background(current.displayId)
-                override val epoch=Epoch(1)
-                override val viewport=Viewport(640,960)
-                override fun checkAlive() { check(owner.asBinder().isBinderAlive) }
-                override fun launch(packageName:String) { owner.launch(displayId.value,packageName,"") }
-                override fun home() {}
-                override fun back()=owner.key(displayId.value,android.view.KeyEvent.KEYCODE_BACK)
-                override fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Long)=owner.gesture(displayId.value,x1,y1,x2,y2,durationMs)
-            }
-            val controller=Controller(workspace={owner.wake(current.displayId);lease})
+            val workspace=Desktop(context).also { desktop=it;it.ensure() }
+            val current=workspace.display!!
+            val controller=Controller(workspace=workspace::capture)
             assertTrue("helper must reject waking the user's main display",runCatching { owner.wake(0) }.isFailure)
             val service=ControlAccessibilityService.instance!!
             val mainFocus=service.windowsOnAllDisplays[0].orEmpty().firstOrNull { it.isFocused }?.id
@@ -83,6 +74,18 @@ class PhoneContractTest {
             assertEquals(StepReceipt.Applied,tap.steps.single())
             assertTrue((tap.observation as Observation.Present).frame.elements.any { it.text=="2" })
             assertTrue(runBlocking { controller.observe().elements.any { it.text=="你好 Pal" } })
+            if(android.os.Build.VERSION.SDK_INT>=36) {
+                val manager=context.getSystemService(android.hardware.display.DisplayManager::class.java)
+                val classpath="${context.applicationInfo.sourceDir}:${instrument.context.applicationInfo.sourceDir}"
+                repeat(5) {
+                    assertTrue(shell("CLASSPATH='$classpath' app_process /system/bin dev.pal.android.WorkspaceSleepProbe ${current.displayId}").contains("WORKSPACE_ASLEEP"))
+                    eventually("workspace sleep") { manager.getDisplay(current.displayId)?.state==android.view.Display.STATE_OFF }
+                    val resumed=runBlocking { controller.observe() }
+                    assertEquals(context.packageName,resumed.packageName)
+                    assertTrue("first frame after wake must include the form",resumed.elements.any { it.text=="你好 Pal" })
+                    assertTrue(resumed.elements.any { it.text=="增加" })
+                }
+            }
             assertNull(current.frames.value)
             current.preview(true);eventually("preview image") { current.frames.value!=null };assertEquals(360,current.frames.value!!.width)
             current.preview(false);eventually("preview release") { current.frames.value==null }
@@ -92,7 +95,7 @@ class PhoneContractTest {
             owner.launch(current.displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity")
             val back=runBlocking { controller.execute(Batch.of(listOf(Action.Back))) };assertEquals(StepReceipt.Applied,back.steps.single())
         } finally {
-            display?.close();runCatching { HelperProvider.shell?.shutdown() }
+            desktop?.close();runCatching { HelperProvider.shell?.shutdown() }
             val end=SystemClock.elapsedRealtime()+3000;while(HelperProvider.shell!=null && SystemClock.elapsedRealtime()<end) Thread.sleep(50)
             process[0].close();shell("settings put secure enabled_accessibility_services '$previous'")
         }

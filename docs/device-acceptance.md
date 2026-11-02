@@ -326,3 +326,12 @@ display 0 and any unowned display; older Android versions keep their existing
 path. This introduces no global power setting, keep-awake loop or action replay.
 Physical-device installation and idle-recovery acceptance for this build are
 pending; the successful probe is a diagnosis, not installed-fix acceptance.
+
+The first 0.4.5 dedicated-phone stress run woke the workspace but exposed another
+race: successive forced sleeps could yield one or zero controls in the first
+frame. Version 0.4.6 waits for a bounded accessibility quiet period after a real
+wake and uses the same app-root handle for identity and traversal. The API 36
+instrumentation now drives the production Desktop admission path through five
+display-scoped sleeps and requires the actual form content on the first read.
+The sleep entry point belongs only to the test APK, rejects the main display
+and is never added to the shipped helper or RPC protocol.

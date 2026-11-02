@@ -31,6 +31,15 @@ class ControlAccessibilityService:AccessibilityService() {
     }
     internal fun activity(display:DisplayId,pkg:String)=activities[display.value]?.takeIf { it.first==pkg }?.second.orEmpty()
     internal fun changedAt(display:DisplayId)=windowsOnAllDisplays[display.value].orEmpty().maxOfOrNull { changes[it.id] ?: 0 } ?: 0
+    /** Power readiness precedes window publication; admission after wake waits for both. */
+    fun awaitWindowAfterWake(display:DisplayId) {
+        val started=android.os.SystemClock.elapsedRealtime()
+        do {
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(now-maxOf(started,changedAt(display))>=300 && windowsOnAllDisplays[display.value].orEmpty().any { it.type==AccessibilityWindowInfo.TYPE_APPLICATION && it.root!=null }) return
+            android.os.SystemClock.sleep(20)
+        } while(android.os.SystemClock.elapsedRealtime()-started<1500)
+    }
     internal fun capture(display:DisplayId,all:Boolean):Capture {
         val items=ArrayList<Element>();val handles=HashMap<Int,AccessibilityNodeInfo>();var truncated=false;var pkg=""
         fun visit(node:AccessibilityNodeInfo,parent:Int?,depth:Int) {
@@ -47,12 +56,14 @@ class ControlAccessibilityService:AccessibilityService() {
         val windows=windowsOnAllDisplays[display.value].orEmpty().sortedByDescending { it.layer }
         // App identity belongs to an application window, not a keyboard or
         // system overlay that happens to occupy a higher surface layer.
-        val appRoot=windows.firstOrNull { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }?.root
+        val appWindow=windows.firstOrNull { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }
+        val appRoot=appWindow?.root
         pkg=appRoot?.packageName?.toString().orEmpty()
-        @Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) appRoot?.recycle()
         for(window in windows) {
             if(!all && window.type!=AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
-            window.root?.let { visit(it,null,0) }
+            // Read the app root once: a resume transition can replace it
+            // between identity lookup and traversal of the same window.
+            (if(window.id==appWindow?.id) appRoot else window.root)?.let { visit(it,null,0) }
         }
         return Capture(items,handles,pkg,truncated)
     }

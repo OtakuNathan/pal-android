@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.5、android_companion 0.3.2、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.6、android_companion 0.3.2、Pal android_browser 0.3.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。

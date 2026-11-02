@@ -24,14 +24,15 @@ internal class EditorSessions(private val scope:(Workspace,String)->Unit,private
         session=Session(descriptor,connection);binding=null
     }
     @Synchronized fun finish() { session=null;binding=null }
-    @Synchronized fun inspect(w:Workspace):EditorFocus=try {
-        val current=session ?: throw ControlFailure(FaultCode.FOCUS_MISSING,"No active editor input connection")
+    fun inspect(w:Workspace):EditorFocus=try {
+        val current=synchronized(this) { session } ?: throw ControlFailure(FaultCode.FOCUS_MISSING,"No active editor input connection")
         guard(w,current)
-        val previous=binding
-        val bound=if(previous!=null && previous.session===current && sameScope(previous.workspace,w) && runCatching { previous.workspace.checkAlive() }.isSuccess) previous
-            else Binding(UUID.randomUUID().toString(),current,w).also { binding=it }
-        EditorFocus.Ready(bound.token,current.descriptor.packageName,current.descriptor.fieldId)
-    } catch(e:Exception) { binding=null;EditorFocus.Unavailable(e.asFault()) }
+        synchronized(this) {
+            if(session!==current) throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor changed during ownership inspection")
+            val bound=Binding(UUID.randomUUID().toString(),current,w).also { binding=it }
+            EditorFocus.Ready(bound.token,current.descriptor.packageName,current.descriptor.fieldId)
+        }
+    } catch(e:Exception) { synchronized(this) { binding=null };EditorFocus.Unavailable(e.asFault()) }
 
     private fun sameScope(a:Workspace,b:Workspace)=a.displayId==b.displayId && a.epoch==b.epoch
     private fun guard(w:Workspace,s:Session) {
@@ -43,21 +44,28 @@ internal class EditorSessions(private val scope:(Workspace,String)->Unit,private
         val bound=binding ?: throw ControlFailure(FaultCode.FOCUS_CHANGED,"Read android_focus before focused input")
         if(bound.token!=action.editor || bound.session!==session || !sameScope(bound.workspace,w) || bound.session.descriptor.packageName!=action.packageName)
             throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor session changed; observe focus again before input")
-        bound.workspace.checkAlive();guard(w,bound.session)
         return bound
     }
+    private fun checked(w:Workspace,a:Action.WriteFocused):Binding {
+        val bound=live(w,a)
+        bound.workspace.checkAlive()
+        // Window/task inspection can call back into the app's main thread.
+        // Never retain the lifecycle monitor across those Binder operations.
+        guard(w,bound.session)
+        return live(w,a).also { if(it!==bound) throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor changed during ownership inspection") }
+    }
     private fun read(w:Workspace,a:Action.WriteFocused,b:Binding,before:Int):EditorText? {
-        synchronized(this) { if(live(w,a)!==b) throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor changed") }
-        // This may wait on the app. Never hold the lifecycle lock across readback.
+        if(checked(w,a)!==b) throw ControlFailure(FaultCode.FOCUS_CHANGED,"Editor changed")
         val result=b.session.connection.read(before,32)
-        synchronized(this) { live(w,a) }
+        checked(w,a)
         return result?.takeIf { it.valid() && it.text.length<=65536 }
     }
     suspend fun write(w:Workspace,action:Action.WriteFocused):StepReceipt {
         var dispatched=false
         return try {
-            val bound=live(w,action)
+            val bound=checked(w,action)
             val before=read(w,action,bound,32)
+            checked(w,action)
             synchronized(this) {
                 live(w,action)
                 dispatched=true

@@ -37,6 +37,19 @@ class EditorSessionsTest {
     @Test fun aClickWithoutAnEditorCannotCreateALease() {
         val e=engine();assertEquals(FaultCode.FOCUS_MISSING,(e.inspect(Desktop()) as EditorFocus.Unavailable).fault.code)
     }
+    @Test fun anEditorRestartDuringOwnershipInspectionCannotPublishAStaleLease() {
+        lateinit var e:EditorSessions
+        var change=false
+        e=EditorSessions({_,_->if(change) { change=false;e.start(descriptor,Editor()) }})
+        e.start(descriptor,Editor());change=true
+        assertEquals(FaultCode.FOCUS_CHANGED,(e.inspect(Desktop()) as EditorFocus.Unavailable).fault.code)
+    }
+    @Test fun aNewFocusObservationSupersedesThePreviouslyIssuedLease()=runBlocking {
+        val e=engine();val w=Desktop();val port=Editor();e.start(descriptor,port)
+        val old=e.inspect(w) as EditorFocus.Ready;val current=e.inspect(w) as EditorFocus.Ready
+        assertNotEquals(old.editor,current.editor)
+        assertTrue(e.write(w,action(old)) is StepReceipt.Rejected);assertEquals(0,port.writes)
+    }
     @Test fun identicalPackageAndFieldOnRestartStillInvalidateOldLease()=runBlocking {
         val e=engine();val w=Desktop();val first=Editor();val second=Editor();e.start(descriptor,first)
         val old=e.inspect(w) as EditorFocus.Ready;e.start(descriptor,second)

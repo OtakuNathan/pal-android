@@ -111,6 +111,12 @@ async def run(soak_seconds, report):
 
     try:
         await forward()
+        # Match the dedicated phone's explicit background-running setup. API 30
+        # otherwise cancels sticky restart records when the idle uid is recreated.
+        await adb("shell", "cmd", "deviceidle", "whitelist", "+" + PACKAGE)
+        allowlist = await adb("shell", "cmd", "deviceidle", "whitelist")
+        assert re.search(r"(?m)^user," + re.escape(PACKAGE) + r",", allowlist)
+        stages["battery_exemption"] = "configured"
         seed = await adb("shell", "am", "instrument", "-w", "-e", "class", f"{PACKAGE}.UnattendedRecoveryTest#seed",
                          "-e", "recovery_port", str(port), f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner", timeout=90)
         assert "OK (1 test)" in seed, seed

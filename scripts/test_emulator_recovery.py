@@ -66,9 +66,18 @@ async def run(soak_seconds, report):
     assert await adb("shell", "getprop", "ro.kernel.qemu") == "1", "Refusing to seed or reboot a real phone"
     # Android 11/13 SELinux forbids runas_app -> untrusted_app SIGKILL even
     # for the same uid. Disposable AOSP CI images support a root shell.
-    await adb("root")
-    await adb("wait-for-device")
-    assert await adb("shell", "id", "-u") == "0", "Process-death acceptance requires a disposable rootable emulator"
+    for _ in range(3):
+        try:
+            await adb("root")
+        except RuntimeError:
+            # Older images close the transport before acknowledging adbd's restart.
+            # The shell uid below, not this acknowledgement, is proof.
+            pass
+        await adb("wait-for-device")
+        if await adb("shell", "id", "-u") == "0":
+            break
+    else:
+        raise AssertionError("Process-death acceptance requires a disposable rootable emulator")
     host = Host()
     server = await serve(host.connection, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]

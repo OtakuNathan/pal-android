@@ -107,7 +107,7 @@ async def run(soak_seconds, report):
     async def open_app():
         await adb("shell", "input", "keyevent", "224")
         await adb("shell", "wm", "dismiss-keyguard")
-        await adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity")
+        await adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--ez", "open_settings", "true")
 
     try:
         await forward()

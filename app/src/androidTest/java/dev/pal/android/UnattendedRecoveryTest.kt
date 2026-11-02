@@ -39,7 +39,7 @@ class UnattendedRecoveryTest {
         VoiceSettings(context).speaker(SpeakerPolicy.Off);VoiceSettings(context).recording(true)
         TailnetRecovery(context).enabled(true)
         assertEquals(TailnetRequest.UNAVAILABLE,TailnetRecovery(context).request())
-        instrument.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        instrument.startActivitySync(Intent(context,MainActivity::class.java).putExtra("open_settings",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val end=SystemClock.elapsedRealtime()+20000
         while(VoiceService.phase.value !is VoicePhase.Listening) {
             check(SystemClock.elapsedRealtime()<end) { voiceLabel(VoiceService.phase.value) };Thread.sleep(50)

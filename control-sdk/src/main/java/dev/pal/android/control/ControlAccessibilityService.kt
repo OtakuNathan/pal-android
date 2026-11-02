@@ -73,7 +73,16 @@ class AndroidUiPort:UiPort {
     private var epoch:Epoch?=null
     private fun service()=ControlAccessibilityService.instance ?: throw ControlFailure(FaultCode.NO_ACCESSIBILITY,"Enable Pal accessibility")
     override fun observe(workspace:Workspace,allWindows:Boolean):Frame {
-        workspace.checkAlive();val s=service();val current=s.capture(workspace.displayId,allWindows);capture?.release();capture=current;epoch=workspace.epoch
+        workspace.checkAlive();val s=service()
+        val until=android.os.SystemClock.elapsedRealtime()+2000
+        var current=s.capture(workspace.displayId,allWindows)
+        while(current.packageName.isEmpty() || current.elements.isEmpty()) {
+            current.release();workspace.checkAlive()
+            if(android.os.SystemClock.elapsedRealtime()>=until) throw ControlFailure(FaultCode.TIMEOUT,"Workspace accessibility window is not ready; observe again")
+            android.os.SystemClock.sleep(25)
+            current=s.capture(workspace.displayId,allWindows)
+        }
+        workspace.checkAlive();capture?.release();capture=current;epoch=workspace.epoch
         return Frame(current.packageName,s.activity(workspace.displayId,current.packageName),workspace.viewport,workspace.epoch,current.elements,current.truncated)
     }
     private fun handle(w:Workspace,item:Element):AccessibilityNodeInfo {

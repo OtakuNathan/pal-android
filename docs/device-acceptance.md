@@ -335,3 +335,13 @@ instrumentation now drives the production Desktop admission path through five
 display-scoped sleeps and requires the actual form content on the first read.
 The sleep entry point belongs only to the test APK, rejects the main display
 and is never added to the shipped helper or RPC protocol.
+
+The dedicated Vivo passed three forced sleeps on 0.4.6 with 53 calculator
+controls on each first read (0.488–0.528 s), and a subsequent 45-second idle
+check plus home/launch operations. A separate unattended check forced both
+screens off: observing the calculator woke only the workspace; the physical
+main screen remained OFF (0.561 s). The personal V2520A returned all 53 controls
+on multiple wakes but still exposed an empty-window race on a later cycle.
+Version 0.4.7 therefore also bounds retries at the actual capture boundary;
+missing application identity or an empty tree produces a typed TIMEOUT after
+two seconds instead of a successful empty frame. No user action is replayed.

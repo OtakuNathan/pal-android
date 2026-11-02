@@ -141,11 +141,21 @@ async def run(soak_seconds, report):
         await open_app()
         await until("visible app did not restore wanted voice after process death", wake_lock)
         stages["process_death"] = "passed"
-        await adb("reboot")
+        # Boot recovery starts from the background. Waiting for Home also lets
+        # the avatar pause before the emulator tears down its ANGLE context.
+        await adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+        previous_boot = await adb("shell", "cat", "/proc/sys/kernel/random/boot_id")
+        try:
+            await adb("reboot", timeout=60)
+        except (subprocess.TimeoutExpired, RuntimeError):
+            # A closed transport is not proof either way; verify a new kernel
+            # boot identity and fresh app incarnation before accepting recovery.
+            pass
         await adb("wait-for-device", timeout=180)
 
         async def booted():
-            return await adb("shell", "getprop", "sys.boot_completed") == "1"
+            return (await adb("shell", "getprop", "sys.boot_completed") == "1"
+                    and await adb("shell", "cat", "/proc/sys/kernel/random/boot_id") != previous_boot)
         await until("emulator did not boot", booted, timeout=150)
         await forward()
         rebooted = await until("boot receiver did not restore channel and RPC", connected, timeout=60)

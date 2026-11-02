@@ -25,6 +25,8 @@ class MainActivity:Activity() {
     private var resumed=false
     private var importStatus=""
     private var refreshSettings=false
+    private var modelMaintenance:AutoCloseable?=null
+    private var modelPickerPending=false
     private var avatar:PalAvatarView?=null
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     override fun onCreate(state:Bundle?) {
@@ -34,8 +36,11 @@ class MainActivity:Activity() {
         val tabs=LinearLayout(this)
         for((label,action) in listOf("对话" to ::chat,"桌面" to ::desktop,"设置" to ::settings)) tabs.addView(Button(this).apply { text=label;setOnClickListener { action() } },LinearLayout.LayoutParams(0,-2,1f))
         page=FrameLayout(this);root.addView(tabs);root.addView(page,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
+        modelPickerPending=state?.getBoolean("model_picker_pending",false)==true
+        if(modelPickerPending) modelMaintenance=AudioMaintenance.acquire(AudioOwner.MODEL_IMPORT)
+        scope.launch { AudioMaintenance.owners.collect { if(it.isEmpty()) restoreVoice() } }
         if(getSharedPreferences("pal",0).getBoolean("enabled",false)) startHost()
-        if(getSharedPreferences("pal",0).getString("channel.url","").isNullOrBlank()) settings() else chat()
+        if(intent.getBooleanExtra("open_settings",false) || getSharedPreferences("pal",0).getString("channel.url","").isNullOrBlank()) settings() else chat()
     }
     private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(12)) }
     private fun LinearLayout.button(label:String,action:()->Unit) { addView(Button(this@MainActivity).apply { text=label;setOnClickListener { action() } }) }
@@ -132,7 +137,7 @@ class MainActivity:Activity() {
             if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),12)
         }
         root.label("后台桌面",22f)
-        root.button("启用无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        root.button("开启或重新连接 Pal 无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         root.button("本机无线 ADB 配对") {
             startHost();prefs.edit().putLong("pairing.expires",System.currentTimeMillis()+300000).apply();PairingNotification.show(this,force=true)
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
@@ -160,11 +165,15 @@ class MainActivity:Activity() {
             } else { policy.recording(false);stopService(Intent(this@MainActivity,VoiceService::class.java)) } }
         })
         root.addView(Switch(this).apply { text="播报语音请求的最终回复";isChecked=policy.read().playback;setOnCheckedChangeListener { _,on->policy.playback(on);if(!on) HostService.instance?.chat?.stopSpeech() } })
+        root.button("恢复已开启的语音") { if(policy.read().recording) startVoice() else Toast.makeText(this,"请先打开声音录入开关",Toast.LENGTH_SHORT).show() }
         root.button("录入或重新录入声纹") { wizard(false) }
         root.button("关闭声纹过滤") { policy.recording(false);stopService(Intent(this,VoiceService::class.java));policy.speaker(SpeakerPolicy.Off);settings() }
         root.button("更换语音模型（高级）") {
-            policy.recording(false);stopService(Intent(this,VoiceService::class.java))
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE),10)
+            if(modelMaintenance!=null) return@button
+            modelMaintenance?.close();modelMaintenance=AudioMaintenance.acquire(AudioOwner.MODEL_IMPORT);modelPickerPending=true
+            stopService(Intent(this,VoiceService::class.java))
+            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE),10) }
+            catch(e:Exception) { modelPickerPending=false;modelMaintenance?.close();modelMaintenance=null;throw e }
         }
         root.button("测试播报") { HostService.instance?.chat?.testSpeech() }
         val status=TextView(this);root.addView(status)
@@ -174,25 +183,39 @@ class MainActivity:Activity() {
     private fun wizard(enable:Boolean) { refreshSettings=true;startActivity(Intent(this,VoiceWizardActivity::class.java).putExtra("enable_input",enable)) }
     private fun startVoice() {
         if(checkSelfPermission("android.permission.RECORD_AUDIO")!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"),11)
-        else { startHost();startForegroundService(Intent(this,VoiceService::class.java)) }
+        else {
+            startHost()
+            try { startForegroundService(Intent(this,VoiceService::class.java)) }
+            catch(e:SecurityException) { VoiceService.unavailable("无法访问麦克风，请检查权限并在应用中重新开启语音") }
+            catch(e:IllegalStateException) { VoiceService.unavailable("语音未能启动，请打开应用后重试") }
+        }
     }
-    override fun onResume() { super.onResume();resumed=true;avatar?.resume();if(refreshSettings) { refreshSettings=false;settings() };if(VoiceSettings(this).read().recording && checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) startVoice() }
+    private fun restoreVoice() {
+        if(resumed && AudioMaintenance.owners.value.isEmpty() && VoiceSettings(this).read().recording && checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) startVoice()
+    }
+    override fun onResume() { super.onResume();resumed=true;avatar?.resume();if(refreshSettings) { refreshSettings=false;settings() };restoreVoice() }
     override fun onPause() { resumed=false;avatar?.pause();preview?.preview(false);super.onPause() }
+    override fun onNewIntent(intent:Intent) { super.onNewIntent(intent);setIntent(intent);if(intent.getBooleanExtra("open_settings",false)) settings() }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
         if(code==11) { if(results.firstOrNull()==PackageManager.PERMISSION_GRANTED) startVoice() else { VoiceSettings(this).recording(false);settings() } }
     }
     @Deprecated("Activity result") override fun onActivityResult(code:Int,result:Int,data:Intent?) {
         super.onActivityResult(code,result,data)
-        if(code!=10 || result!=RESULT_OK) return
-        val uri=data?.data ?: data?.clipData?.takeIf { it.itemCount==1 }?.getItemAt(0)?.uri ?: return
+        if(code!=10) return
+        modelPickerPending=false
+        val uri=if(result==RESULT_OK) data?.data ?: data?.clipData?.takeIf { it.itemCount==1 }?.getItemAt(0)?.uri else null
+        if(uri==null) { modelMaintenance?.close();modelMaintenance=null;restoreVoice();return }
+        if(modelMaintenance==null) modelMaintenance=AudioMaintenance.acquire(AudioOwner.MODEL_IMPORT)
         importStatus="正在校验语音模型…"
         scope.launch {
             try { withContext(Dispatchers.IO) { AudioOwnership.use(AudioOwner.MODEL_IMPORT) { ModelRepository(this@MainActivity).import(uri) } };importStatus="语音模型已导入" }
             catch(e:Exception) { if(e is CancellationException) throw e;importStatus="模型导入失败：${e.message}" }
+            finally { modelMaintenance?.close();modelMaintenance=null;restoreVoice() }
         }
     }
-    override fun onDestroy() { subscription?.cancel();preview?.preview(false);scope.cancel();handler.removeCallbacksAndMessages(null);super.onDestroy() }
+    override fun onSaveInstanceState(out:Bundle) { out.putBoolean("model_picker_pending",modelPickerPending);super.onSaveInstanceState(out) }
+    override fun onDestroy() { resumed=false;subscription?.cancel();preview?.preview(false);scope.cancel();modelMaintenance?.close();modelMaintenance=null;handler.removeCallbacksAndMessages(null);super.onDestroy() }
 }
 fun voiceLabel(phase:VoicePhase):String=when(phase) {
     VoicePhase.Disabled->"录音已关闭"
@@ -201,6 +224,7 @@ fun voiceLabel(phase:VoicePhase):String=when(phase) {
     VoicePhase.Capturing->"正在录音 · 说 OVER 结束"
     VoicePhase.Playback->"Pal 正在播报"
     VoicePhase.Recognizing->"正在识别"
+    VoicePhase.Silenced->"系统暂停了麦克风，请检查麦克风隐私开关或其他录音应用"
     is VoicePhase.Failed->"录音不可用：${phase.reason}"
 }
 class WorkspaceHomeActivity:Activity() {

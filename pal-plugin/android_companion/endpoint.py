@@ -10,6 +10,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from websockets.legacy.server import serve
+from websockets.exceptions import ConnectionClosed
 
 from pal.channel.channel_endpoint_queue_base import ChannelEndpointQueueBase
 from pal.channel.contracts import ChannelDeliveryError, ChannelStreamUpdate, ResponseHandle
@@ -126,6 +127,9 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                 task.cancel(); await asyncio.gather(task, return_exceptions=True)
         except (ValueError, asyncio.TimeoutError):
             await socket.close(1008, "invalid native channel handshake")
+        except ConnectionClosed:
+            # Network loss and explicit lifecycle shutdown are normal cleanup.
+            pass
         finally:
             if self._peer is socket:
                 self._peer = None; self._outgoing = None; self._features = ()

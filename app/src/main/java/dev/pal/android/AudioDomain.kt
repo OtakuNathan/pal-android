@@ -31,6 +31,20 @@ class VoiceSettings(context:Context) {
     fun speaker(policy:SpeakerPolicy) { prefs.edit().apply { when(policy) { SpeakerPolicy.Off->remove("voice.profile");is SpeakerPolicy.Enrolled->putString("voice.profile",policy.profileId) } }.apply() }
 }
 enum class AudioOwner { INPUT, ENROLLMENT, MODEL_IMPORT }
+/** Temporary maintenance never changes the user's persisted recording choice. */
+object AudioMaintenance {
+    private val leases=HashMap<Any,AudioOwner>()
+    private val current=MutableStateFlow<Set<AudioOwner>>(emptySet())
+    val owners=current.asStateFlow()
+    @Synchronized fun acquire(owner:AudioOwner):AutoCloseable {
+        require(owner!=AudioOwner.INPUT)
+        val key=Any();leases[key]=owner;current.value=leases.values.toSet()
+        return AutoCloseable { release(key) }
+    }
+    @Synchronized private fun release(key:Any) {
+        leases.remove(key);current.value=leases.values.toSet()
+    }
+}
 object AudioOwnership {
     private val gate=Mutex()
     private val current=MutableStateFlow<AudioOwner?>(null)
@@ -52,6 +66,7 @@ sealed interface VoicePhase {
     data object Capturing:VoicePhase
     data object Playback:VoicePhase
     data object Recognizing:VoicePhase
+    data object Silenced:VoicePhase
     data class Failed(val reason:String):VoicePhase
 }
 
@@ -66,6 +81,8 @@ class Microphone:AutoCloseable {
         recorder=created
     }
     fun start()=recorder.startRecording()
+    @android.annotation.SuppressLint("MissingPermission") // The microphone is constructed under granted input ownership.
+    fun silenced()=recorder.activeRecordingConfiguration?.isClientSilenced==true
     fun read(buffer:ShortArray):Int=recorder.read(buffer,0,buffer.size,AudioRecord.READ_BLOCKING).also { check(it>0) { "麦克风读取失败" } }
     fun interrupt() { runCatching { recorder.stop() } }
     override fun close() { interrupt();recorder.release() }

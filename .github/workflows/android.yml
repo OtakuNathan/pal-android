@@ -4,6 +4,20 @@ concurrency:
   group: pal-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  channel-contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: OtakuNathan/Pal
+          ref: d7618310ef5c721ca1fd2662e543198f23d3c848
+          path: pal-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e './pal-core[test]'
+      - run: PYTHONPATH=pal-plugin:pal-core/plugins/android_browser python -m pytest -q pal-plugin/tests pal-plugin/integration
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -75,6 +89,10 @@ jobs:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - run: python3 scripts/fetch_dependencies.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'websockets>=15,<16'
       - name: Free emulator disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/26* /usr/local/lib/android/sdk/ndk/27*
       - name: Enable emulator acceleration
@@ -98,3 +116,4 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/
             app/build/device-logcat.txt
+            app/build/recovery-results.json

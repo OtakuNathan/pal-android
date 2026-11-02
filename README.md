@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.1、android_companion 0.3.1、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.2、android_companion 0.3.2、Pal android_browser 0.3.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -55,7 +55,15 @@ APK 不需要启动 desktop_avatar 服务或加载 WebView。
 
 wizard 录入三段声音，检查样本一致性，展示确认页后才原子保存。取消保留旧声纹。原始音频不持久化；声纹绑定当前 speaker 模型摘要，模型不匹配时要求重新录入。旧版已保存的本机声纹可在 wizard 内显式迁移。
 
-日常唤醒、声纹录入、模型导入共享一个所有权入口。wizard 进入时暂停日常录音；麦克风释放后才能录新样本。后台恢复麦克风受 Android 限制，必要时需打开 APK 开启录音。
+日常唤醒、声纹录入、模型导入共享一个所有权入口。向导和文件选择器只临时暂停录音，
+不改写用户开关；完成、取消或退出后，按原设置恢复。等待录音或导入的所有者全部退出后
+才能恢复麦克风。关闭录音的用户不会因向导或重启而被开启录音。
+
+活跃录音服务持有随麦克风释放的 CPU 唤醒锁，支持锁屏监听；系统暂停采集时会显示原因。
+开机、安装更新恢复手机宿主和连接。Android 限制后台启动麦克风，录音仍开启但尚未运行时，
+常驻通知提供打开应用恢复的入口，不从 boot receiver 隐式启动录音。
+无障碍会区分未授权、等待连接、已连接、已授权但断开，后者提示在系统设置中重新开启，
+不会只因后台桌面存在就显示控制已就绪。
 
 APK 0.4.1 使用无线电式话权：说 `Hey Pal，内容，OVER`。唤醒前保留两秒音频，
 可以一口气开始说；停顿或超过 30 秒都不会提交，只有本地 KWS 识别到 OVER 才结束。
@@ -81,5 +89,20 @@ python3 scripts/fetch_dependencies.py
 ```
 
 Android 11、13、16 模拟器检查后台执行、主屏焦点、中文输入、手势、接管与交还、按需预览，并用内置公开模型识别固定中文音频。个人声纹不上传 CI；真机另跑识别验收。新的实现通过验收前，已安装原型继续作为回退。
+
+CI 还会运行实际锁屏、后台驻留、进程被杀和模拟器重启：核对 channel/RPC 重连、
+身份与凭据保持、无自动输入重放、开机不擅自启动麦克风，以及打开应用后的录音恢复。
+该脚本拒绝操作真机。channel 合约 job 使用固定版本的真实 Pal，测试两个 WebSocket
+客户端、插件实例替换、回复隔离、设备凭据、HTTP backend 选择及身份不匹配时零副作用。
+
+本地运行同一套集成检查：
+
+```sh
+PYTHONPATH=pal-plugin:../Pal/plugins/android_browser python -m pytest -q pal-plugin/tests pal-plugin/integration
+```
+
+`scripts/check_device_stability.py` 可对专用手机做 RPC 驻留测试；显式传 `--lock` 或
+`--reboot` 才操作屏幕/重启，且拒绝安全锁屏设备。凭据从本机私有存储读取，不打印或保存，
+测试会核对声纹及连接配置未改变。该检查不生成 Pal 消息或录制人声。
 
 原创代码采用 [MIT](LICENSE)；通用依赖及独立声明文件保留各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -1,6 +1,6 @@
 plugin_id = "android_companion"
 entrypoint = "android_companion.plugin"
-version = "0.3.1"
+version = "0.3.2"
 enabled_by_default = true
 lifecycle_protocol = "raii.v1"
 module_id = "android_companion"

@@ -13,12 +13,15 @@ class VoiceWizardActivity:Activity() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
     private val enrollment=Enrollment()
     private var work:Job?=null
+    private var maintenance:AutoCloseable?=null
+    @Volatile private var microphone:Microphone?=null
     private lateinit var body:LinearLayout
     private lateinit var message:TextView
     private val phrases=listOf("你好 Pal，这是我的第一段声音样本。", "请记住我的声音，以后由我来与你交谈。", "声纹录入即将完成，现在请确认这是我的声音。")
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
-        VoiceSettings(this).recording(false);stopService(Intent(this,VoiceService::class.java))
+        maintenance=AudioMaintenance.acquire(AudioOwner.ENROLLMENT)
+        stopService(Intent(this,VoiceService::class.java))
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(40,100,40,48) }
         setContentView(ScrollView(this).apply { addView(body) })
         body.addView(TextView(this).apply { text="正在准备本地语音模型…";textSize=20f })
@@ -37,7 +40,7 @@ class VoiceWizardActivity:Activity() {
     private fun render(note:String="") {
         body.removeAllViews()
         body.addView(TextView(this).apply { text="录入你的声纹";textSize=25f })
-        body.addView(TextView(this).apply { text="用正常音量读三段话。原始录音不保存，声纹仅保存在本机。完成前不会覆盖已有声纹。\n日常唤醒已暂停。";textSize=16f })
+        body.addView(TextView(this).apply { text="用正常音量读三段话。原始录音不保存，声纹仅保存在本机。完成前不会覆盖已有声纹。\n日常唤醒暂时暂停，退出后按原开关恢复。";textSize=16f })
         message=TextView(this).apply { text=note;setPadding(0,24,0,24) };body.addView(message)
         when(val state=enrollment.state) {
             is EnrollmentState.Collecting->{
@@ -72,15 +75,20 @@ class VoiceWizardActivity:Activity() {
         work=scope.launch {
             try {
                 body.removeAllViews();message=TextView(this@VoiceWizardActivity).apply { text="正在等待麦克风…";textSize=22f };body.addView(message)
-                button("取消本段录音") { work?.cancel();render("本段未保存") }
+                button("取消本段录音") {
+                    val pending=work;pending?.cancel();microphone?.interrupt()
+                    body.removeAllViews();body.addView(TextView(this@VoiceWizardActivity).apply { text="正在结束本段录音…" })
+                    scope.launch { pending?.join();render("本段未保存") }
+                }
                 val embedding=withContext(Dispatchers.IO) {
                     AudioOwnership.use(AudioOwner.ENROLLMENT) {
-                        Microphone().use { microphone ->
+                        Microphone().use { recorder ->
+                            microphone=recorder
                             val audio=FloatArray(64000);val buffer=ShortArray(480);var offset=0
-                            microphone.start()
+                            recorder.start()
                             while(offset<audio.size) {
                                 currentCoroutineContext().ensureActive()
-                                val count=microphone.read(buffer);val copied=minOf(count,audio.size-offset)
+                                val count=recorder.read(buffer);val copied=minOf(count,audio.size-offset)
                                 for(i in 0 until copied) audio[offset+i]=buffer[i]/32768f
                                 offset+=copied
                                 if(offset%4800<480) withContext(Dispatchers.Main) { message.text="请朗读第 ${(enrollment.state as EnrollmentState.Collecting).samples.size+1} 段\n剩余 ${(audio.size-offset+15999)/16000} 秒" }
@@ -92,16 +100,18 @@ class VoiceWizardActivity:Activity() {
                 }
                 enrollment.accept(embedding);render()
             } catch(e:Exception) { if(e is CancellationException) return@launch;render(e.message ?: "录音失败，请重试") }
+            finally { microphone=null }
         }
     }
     private fun done(profile:String) {
         if(intent.getBooleanExtra("enable_input",false)) VoiceSettings(this).recording(true)
-        body.removeAllViews();body.addView(TextView(this).apply { text="声纹已保存\n以后可以在设置中重新录入或关闭过滤。";textSize=22f })
+        val resume=if(VoiceSettings(this).read().recording) "完成后恢复日常唤醒。" else "声音录入仍然关闭，可在设置中开启。"
+        body.removeAllViews();body.addView(TextView(this).apply { text="声纹已保存\n$resume\n以后可以在设置中重新录入或关闭过滤。";textSize=22f })
         button("完成") { setResult(RESULT_OK);finish() }
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,results)
         if(requestCode==1 && results.firstOrNull()==PackageManager.PERMISSION_GRANTED) record() else render("需要麦克风权限才能录入声纹")
     }
-    override fun onDestroy() { scope.cancel();super.onDestroy() }
+    override fun onDestroy() { scope.cancel();microphone?.interrupt();maintenance?.close();maintenance=null;super.onDestroy() }
 }

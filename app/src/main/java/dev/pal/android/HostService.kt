@@ -3,6 +3,8 @@ package dev.pal.android
 import android.app.*
 import android.content.*
 import android.os.*
+import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.core.app.ServiceCompat
 import dev.pal.android.helper.Bootstrap
 import kotlinx.coroutines.*
@@ -15,6 +17,32 @@ class HostService:Service() {
     lateinit var rpc:RpcServer
     lateinit var chat:ChatConnection;private set
     @Volatile var health="Starting";private set
+    @Volatile var readiness=PhoneReadiness(false,AccessibilityHealth.CONNECTING,VoiceRecovery.OFF);private set
+    private val accessibility=AccessibilityRecovery()
+    private var lastNotice:PhoneReadiness?=null
+    @Synchronized private fun updateReadiness() {
+        val desired=VoiceSettings(this).read()
+        readiness=PhoneReadiness(desktop.display!=null && dev.pal.android.helper.HelperProvider.shell!=null,
+            accessibility.observe(AccessibilityStatus.configured(this),dev.pal.android.control.ControlAccessibilityService.instance!=null,SystemClock.elapsedRealtime()),
+            voiceRecovery(desired.recording,AudioMaintenance.owners.value.isNotEmpty(),VoiceService.phase.value))
+        health=readiness.caption
+        if(!readiness.desktop) health+="\n"+when(dev.pal.android.helper.Bootstrap.state) {
+            dev.pal.android.helper.PrivilegeState.PairingRequired->"请在 Pal 设置中完成本机无线 ADB 配对"
+            else->"请检查无线调试连接，必要时重新配对"
+        }
+        if(lastNotice==readiness) return
+        lastNotice=readiness
+        val open=PendingIntent.getActivity(this,10,Intent(this,MainActivity::class.java).putExtra("open_settings",true),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notice=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Pal 正在运行")
+            .setContentText(readiness.caption).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
+        if(readiness.accessibility in setOf(AccessibilityHealth.DISABLED,AccessibilityHealth.RECONNECT)) {
+            val settings=PendingIntent.getActivity(this,11,Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),PendingIntent.FLAG_IMMUTABLE)
+            notice.addAction(Notification.Action.Builder(null,"恢复无障碍",settings).build())
+        }
+        if(readiness.voice in setOf(VoiceRecovery.OPEN_APP,VoiceRecovery.BLOCKED)) notice.addAction(Notification.Action.Builder(null,"恢复语音",open).build())
+        if(Build.VERSION.SDK_INT<33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS")==PackageManager.PERMISSION_GRANTED)
+            getSystemService(NotificationManager::class.java).notify(1,notice.build())
+    }
     override fun onCreate() {
         super.onCreate();instance=this
         val prefs=getSharedPreferences("pal",0)
@@ -25,13 +53,15 @@ class HostService:Service() {
         ServiceCompat.startForeground(this,1,notification,if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         desktop=Desktop(this);chat=ChatConnection(this,scope)
         rpc=RpcServer(this,desktop,token);rpc.start(5000,false)
+        scope.launch { VoiceService.phase.collect { updateReadiness() } }
         scope.launch {
             runCatching { AudioOwnership.use(AudioOwner.MODEL_IMPORT) { ModelRepository(this@HostService).ensureBundled() } }
                 .onFailure { if(it is CancellationException) throw it }
         }
         scope.launch { while(isActive) {
-            try { Bootstrap(this@HostService).restore();desktop.ensure();PairingNotification.clear(this@HostService);health=if(Build.VERSION.SDK_INT>=34) "Desktop ready" else "Compatibility mode: main-screen focus may change" }
-            catch(t:Exception) { if(t is CancellationException) throw t;health=t.message ?: "Desktop unavailable" }
+            try { Bootstrap(this@HostService).restore();desktop.ensure();PairingNotification.clear(this@HostService) }
+            catch(t:Exception) { if(t is CancellationException) throw t }
+            updateReadiness()
             if(dev.pal.android.helper.HelperProvider.shell==null && prefs.getLong("pairing.expires",0)>System.currentTimeMillis()) {
                 runCatching { Bootstrap(this@HostService).discoverPorts("_adb-tls-pairing._tcp.",2000).firstOrNull() }
                     .getOrNull()?.let { PairingNotification.show(this@HostService,it) }
@@ -57,6 +87,16 @@ class HostService:Service() {
 class BootReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         if(intent.action in setOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED) && context.getSharedPreferences("pal",0).getBoolean("enabled",false))
-            runCatching { context.startForegroundService(Intent(context,HostService::class.java)) }
+            try { context.startForegroundService(Intent(context,HostService::class.java)) }
+            catch(e:IllegalStateException) { recovery(context) }
+            catch(e:SecurityException) { recovery(context) }
+    }
+    private fun recovery(context:Context) {
+        val notifications=context.getSystemService(NotificationManager::class.java)
+        notifications.createNotificationChannel(NotificationChannel("pal","Pal",NotificationManager.IMPORTANCE_LOW))
+        val open=PendingIntent.getActivity(context,10,Intent(context,MainActivity::class.java).putExtra("open_settings",true),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if(Build.VERSION.SDK_INT<33 || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")==PackageManager.PERMISSION_GRANTED)
+            notifications.notify(1,Notification.Builder(context,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Pal 等待恢复")
+                .setContentText("系统暂停了后台启动，点此打开 Pal 恢复连接").setContentIntent(open).setAutoCancel(true).build())
     }
 }

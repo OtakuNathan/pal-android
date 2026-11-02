@@ -15,4 +15,5 @@ cleanup() {
   adb logcat -d -t 2000 > app/build/device-logcat.txt || true
 }
 trap cleanup EXIT
-./gradlew :app:connectedDebugAndroidTest --stacktrace
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.pal.android.UnattendedRecoveryTest --stacktrace
+python3 scripts/test_emulator_recovery.py

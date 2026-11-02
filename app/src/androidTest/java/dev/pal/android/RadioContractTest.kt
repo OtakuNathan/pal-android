@@ -33,6 +33,21 @@ class RadioContractTest {
         assertTrue("speech was lost",speech.size>16000)
         assertTrue("silence became speaker evidence",speech.size<words.size+32000)
     }
+    @Test(timeout=60000) fun idleBackgroundAndTwoExchangesDoNotLoseTheSecondWake() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        ModelRepository(context).ensureBundled()
+        val samples=fixture("radio-background-fixture.wav")
+        RadioDetector(File(context.filesDir,"models")).use { detector->
+            val signals=ArrayList<RadioSignal>()
+            for(start in samples.indices step 480) {
+                for(signal in detector.accept(samples.copyOfRange(start,minOf(start+480,samples.size)))) {
+                    signals.add(signal)
+                    if(signal==RadioSignal.OVER) detector.reset()
+                }
+            }
+            assertEquals(listOf(RadioSignal.WAKE,RadioSignal.OVER,RadioSignal.WAKE,RadioSignal.OVER),signals)
+        }
+    }
     private fun fixture(name:String):FloatArray {
         val bytes=InstrumentationRegistry.getInstrumentation().context.assets.open(name).use { it.readBytes() }
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);var offset=12

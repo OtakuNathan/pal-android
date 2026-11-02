@@ -80,7 +80,10 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
     fun snapshot(maxEdge:Int,afterFrame:Long=-1):DesktopImage {
         require(maxEdge in 256..1920)
         val result=CompletableFuture<DesktopImage>()
-        val until=SystemClock.uptimeMillis()+3000
+        val started=SystemClock.uptimeMillis()
+        val until=started+3000
+        val earliest=started+if(afterFrame>=0) 300 else 0
+        val settleUntil=started+1000
         val attempt=object:Runnable { override fun run() {
             if(result.isDone) return
             if(closed) { result.completeExceptionally(ControlFailure(FaultCode.WORKSPACE_LOST,"Workspace display was released"));return }
@@ -89,6 +92,13 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
                 if(SystemClock.uptimeMillis()>=until) result.completeExceptionally(ControlFailure(FaultCode.TIMEOUT,"Workspace has not produced an image"))
                 else queue.postDelayed(this,25)
                 return
+            }
+            // Wake can submit a fresh black composition before the activity redraws.
+            // Wait for a bounded quiet interval, retaining only the latest buffer.
+            // Animated pages still return within the settling deadline.
+            val now=SystemClock.uptimeMillis()
+            if(now<earliest || (now<settleUntil && now-receivedAt<100)) {
+                queue.postDelayed(this,25);return
             }
             try {
                 val plane=latest.planes[0];require(plane.pixelStride==4)

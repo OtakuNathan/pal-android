@@ -105,6 +105,21 @@ class PhoneContractTest {
             try {
                 val blindTap=runBlocking { controller.execute(Batch.of(listOf(Action.Tap(button.bounds.centerX,button.bounds.centerY)))) }
                 assertEquals(StepReceipt.Applied,blindTap.steps.single());assertTrue(blindTap.observation is Observation.Unavailable)
+                if(android.os.Build.VERSION.SDK_INT>=36) {
+                    val manager=context.getSystemService(android.hardware.display.DisplayManager::class.java)
+                    val classpath="${context.applicationInfo.sourceDir}:${instrument.context.applicationInfo.sourceDir}"
+                    repeat(3) {
+                        val slept=helperScript("CLASSPATH='$classpath' app_process /system/bin dev.pal.android.WorkspaceSleepProbe ${current.displayId} 2>&1")
+                        assertTrue(slept,slept.contains("WORKSPACE_ASLEEP"))
+                        eventually("workspace asleep without accessibility") { manager.getDisplay(current.displayId)?.state==android.view.Display.STATE_OFF }
+                        val first=workspace.screenshot(720).image
+                        val frame=android.graphics.BitmapFactory.decodeByteArray(first.png,0,first.png.size)
+                        try {
+                            val pixels=IntArray(frame.width*frame.height);frame.getPixels(pixels,0,frame.width,0,0,frame.width,frame.height)
+                            assertTrue("first screenshot after wake must contain the fixture, not a transition black frame",pixels.any { pixel->pixel!=pixels[0] })
+                        } finally { frame.recycle() }
+                    }
+                }
                 val full=workspace.screenshot(1920)
                 assertEquals(1080,full.image.width);assertEquals(1920,full.image.height)
                 assertEquals(context.packageName,full.app?.packageName)

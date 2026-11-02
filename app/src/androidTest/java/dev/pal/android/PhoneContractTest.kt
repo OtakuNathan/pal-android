@@ -77,8 +77,9 @@ class PhoneContractTest {
             if(android.os.Build.VERSION.SDK_INT>=36) {
                 val manager=context.getSystemService(android.hardware.display.DisplayManager::class.java)
                 val classpath="${context.applicationInfo.sourceDir}:${instrument.context.applicationInfo.sourceDir}"
+                val sleepCommand="CLASSPATH='$classpath' app_process /system/bin dev.pal.android.WorkspaceSleepProbe ${current.displayId}"
                 repeat(5) {
-                    assertTrue(shell("CLASSPATH='$classpath' app_process /system/bin dev.pal.android.WorkspaceSleepProbe ${current.displayId}").contains("WORKSPACE_ASLEEP"))
+                    assertTrue(shell("$launcher -c \"$sleepCommand\"").contains("WORKSPACE_ASLEEP"))
                     eventually("workspace sleep") { manager.getDisplay(current.displayId)?.state==android.view.Display.STATE_OFF }
                     val resumed=runBlocking { controller.observe() }
                     assertEquals(context.packageName,resumed.packageName)

@@ -438,11 +438,14 @@ Validation:
   read an unpredictable six-digit value and button label from the dedicated
   debug fixture. The expected value was omitted from the prompt. A coordinate
   tap incremented the fixture counter without replaying an uncertain action.
-- The personal V2520A received the avatar/capture build `9c93754`, with identical
-  preferences and voiceprint. The final wake-settling update is verified and
-  staged on that phone; installation is awaiting physical unlock because the
-  OS rejected the locked-screen update. Its final installed hash and first
-  screenshot remain to be checked.
+- The personal V2520A now has the same final signed APK and SHA-256 as the
+  dedicated phone, version 0.4.8/code 12. Its ten persisted preference values
+  and voiceprint fingerprint match the pre-update baseline. Full-size
+  1080×1920 and resized 405×720 screenshots were verified. After 35 seconds of
+  natural idle, both displays were OFF; the first screenshot returned a
+  nonblank workspace frame in 0.555 seconds, restored only the workspace to ON,
+  and left the main display OFF. No personal-phone sleep or power command was
+  issued for this check.
 
 All device operations used wireless ADB. No USB reset/re-enumeration, personal
 phone power experiments, new enrollment or human voice-capture test was used.

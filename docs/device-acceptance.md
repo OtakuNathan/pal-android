@@ -302,8 +302,10 @@ also passed on all three emulator versions. The packaged APK contains the SVG
 and no GLB, Filament or gltfio entries. APK SHA-256:
 `782bbcf8bc690627b19c3211bf7f33b833cb656398af7a3599f16c168539ccfe`.
 
-The dedicated Vivo remains on 0.4.3 while Pal is active. These results do not
-claim a 0.4.4 installation or visual acceptance on that physical phone.
+The dedicated Vivo was left on 0.4.3 while Pal was active during this build.
+It was subsequently updated through 0.4.5 to 0.4.6 after Pal became idle; native
+on-screen SVG rendering was visually checked. The image was not published
+because the chat view also contains private conversation history.
 
 ## V2520A background-display sleep investigation
 
@@ -324,8 +326,11 @@ Admission to observation, query or execution wakes a sleeping Android 16 workspa
 and briefly waits for accessibility window publication. The helper rejects
 display 0 and any unowned display; older Android versions keep their existing
 path. This introduces no global power setting, keep-awake loop or action replay.
-Physical-device installation and idle-recovery acceptance for this build are
-pending; the successful probe is a diagnosis, not installed-fix acceptance.
+Both physical phones were updated to 0.4.5. The V2520A successfully launched
+both calculator and WeChat via the normal native adapter; ActivityManager
+confirmed WeChat on Pal's display 11 while the main screen stayed in Pal.
+All existing preferences and the original selected voiceprint matched their
+pre-update values. No speaker re-enrollment or threshold change was performed.
 
 The first 0.4.5 dedicated-phone stress run woke the workspace but exposed another
 race: successive forced sleeps could yield one or zero controls in the first
@@ -344,4 +349,44 @@ main screen remained OFF (0.561 s). The personal V2520A returned all 53 controls
 on multiple wakes but still exposed an empty-window race on a later cycle.
 Version 0.4.7 therefore also bounds retries at the actual capture boundary;
 missing application identity or an empty tree produces a typed TIMEOUT after
-two seconds instead of a successful empty frame. No user action is replayed.
+a two-second retry budget instead of a successful empty frame. Roots are
+explicitly refreshed before traversal, and unavailable advertised children
+set the existing truncation flag. No user action is replayed.
+
+## 0.4.7 final activation and checks
+
+Both V2339FA and V2520A now report version 0.4.7, code 11. The APK is from
+`4b0af24`, SHA-256
+`ef3eb58acf53a5b2fbe55034b1c354df909407fea7b0edb04b1a9e1d535828f8`.
+For the slow personal-phone link, a temporary copy/data transport reconstructed
+the complete signed APK from unchanged local APK entries, verified both base
+and target SHA-256, and handed that exact APK to Android's normal installer.
+It did not re-sign the APK or alter private application data.
+
+[Final CI](https://github.com/OtakuNathan/pal-android/actions/runs/41427225368)
+passed all five jobs: build/lint and 26 JVM tests, 21 companion/Pal integration
+checks, and 14 ordinary instrumentation tests on each of API 30, 33 and 36,
+plus the existing external lifecycle checks. API 36 includes five actual
+workspace sleeps through the production Desktop admission path. The shell
+probe is launched via a real script stream; coordinate input readback waits
+for asynchronous app delivery without replaying the gesture.
+
+The dedicated phone passed another three forced sleeps with all 53 calculator
+controls on every first read (0.516–0.519 s), followed by a 45-second idle check
+and successful home/launch actions. The personal phone was then validated
+without power commands because it was in active human use: calculator launch,
+45 seconds of natural idle, and three further observations all returned its
+53 controls with `truncated=false` (0.188–0.232 s). Its workspace remained ON
+during this idle interval, so this is not counted as a naturally sleeping-screen
+recovery test. Returning to the workspace home also succeeded.
+
+An earlier personal-phone OFF-to-ON main-screen comparison was inconclusive
+because the operator was using the phone at the same time. It is not claimed
+as either a regression or a successful isolation check. The unattended
+dedicated-phone OFF-to-OFF main-screen check above remains the controlled
+isolation evidence for the unchanged display-scoped wake implementation.
+
+All original shared preferences and selected speaker-profile bytes matched
+their pre-update values on both phones. The dedicated phone was restored to
+the untouched first enrollment sample; no recording was started. The human
+Hey Pal / voiceprint / COPY / reply / OVER acceptance remains pending.

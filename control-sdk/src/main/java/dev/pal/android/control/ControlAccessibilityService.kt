@@ -41,7 +41,7 @@ class ControlAccessibilityService:AccessibilityService() {
         } while(android.os.SystemClock.elapsedRealtime()-started<1500)
     }
     internal fun capture(display:DisplayId,all:Boolean):Capture {
-        val items=ArrayList<Element>();val handles=HashMap<Int,AccessibilityNodeInfo>();var truncated=false;var pkg=""
+        val items=ArrayList<Element>();val handles=HashMap<Int,AccessibilityNodeInfo>();var truncated=false
         fun visit(node:AccessibilityNodeInfo,parent:Int?,depth:Int) {
             if(items.size>=10000 || depth>60) { truncated=true;@Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) node.recycle();return }
             val index=items.size;val r=android.graphics.Rect();node.getBoundsInScreen(r)
@@ -50,7 +50,6 @@ class ControlAccessibilityService:AccessibilityService() {
                 if(password) "[password]" else node.contentDescription?.toString().orEmpty(),node.viewIdResourceName.orEmpty(),node.className?.toString().orEmpty(),
                 Rect(r.left,r.top,r.right,r.bottom),node.isClickable,node.isEditable,password,node.isScrollable,node.isEnabled,node.isVisibleToUser,node.isChecked)
             handles[index]=node
-            if(pkg.isEmpty()) pkg=node.packageName?.toString().orEmpty()
             for(child in 0 until node.childCount) {
                 if(items.size>=10000) { truncated=true;break }
                 val next=node.getChild(child)
@@ -68,7 +67,7 @@ class ControlAccessibilityService:AccessibilityService() {
         // system overlay that happens to occupy a higher surface layer.
         val appWindow=windows.firstOrNull { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }
         val appRoot=appWindow?.let(::liveRoot)
-        pkg=appRoot?.packageName?.toString().orEmpty()
+        val pkg=appRoot?.packageName?.toString().orEmpty()
         for(window in windows) {
             if(!all && window.type!=AccessibilityWindowInfo.TYPE_APPLICATION && !window.isActive) continue
             // Read the app root once: a resume transition can replace it

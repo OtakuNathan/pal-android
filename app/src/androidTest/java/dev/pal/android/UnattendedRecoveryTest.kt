@@ -37,6 +37,8 @@ class UnattendedRecoveryTest {
             .putString("channel.url","ws://127.0.0.1:$port/v1/channel")
             .putString("acceptance.identity.sha256",fingerprint()).commit()
         VoiceSettings(context).speaker(SpeakerPolicy.Off);VoiceSettings(context).recording(true)
+        TailnetRecovery(context).enabled(true)
+        assertEquals(TailnetRequest.UNAVAILABLE,TailnetRecovery(context).request())
         instrument.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val end=SystemClock.elapsedRealtime()+20000
         while(VoiceService.phase.value !is VoicePhase.Listening) {
@@ -49,6 +51,7 @@ class UnattendedRecoveryTest {
         assertEquals(context.getSharedPreferences("pal",0).getString("acceptance.identity.sha256",null),fingerprint())
         assertTrue(VoiceSettings(context).read().recording)
         assertEquals(TOKEN,context.getSharedPreferences("pal",0).getString("channel.token",null))
+        assertTrue(TailnetRecovery(context).enabled())
     }
     companion object { const val TOKEN="disposable-emulator-fixture-not-a-user-credential" }
 }

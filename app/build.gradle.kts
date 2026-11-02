@@ -3,7 +3,7 @@ android {
  namespace = "dev.pal.android"
  compileSdk = 36
  ndkVersion = "28.2.13676358"
- defaultConfig { applicationId = "dev.pal.android"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 30; targetSdk = 36; versionCode = 6; versionName = "0.4.2"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") }; externalNativeBuild { cmake { cppFlags += "-std=c++17" } } }
+ defaultConfig { applicationId = "dev.pal.android"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 30; targetSdk = 36; versionCode = 7; versionName = "0.4.3"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") }; externalNativeBuild { cmake { cppFlags += "-std=c++17" } } }
  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
  signingConfigs {
   getByName("debug") {

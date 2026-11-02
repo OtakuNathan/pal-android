@@ -101,6 +101,15 @@ class MainActivity:Activity() {
         val prefs=getSharedPreferences("pal",0);val policy=VoiceSettings(this)
         root.label("配对 Pal",22f)
         root.label("两端连接同一个 Tailscale 网络。在 Pal 对话中输入 /android_pair 获取一次性配对码。")
+        val tailnet=TailnetRecovery(this)
+        root.addView(Switch(this).apply {
+            text="随 Pal 恢复 Tailscale 连接";isChecked=tailnet.enabled()
+            setOnCheckedChangeListener { _,on->
+                tailnet.enabled(on)
+                if(on) Toast.makeText(this@MainActivity,tailnet.request().caption,Toast.LENGTH_LONG).show()
+            }
+        })
+        root.label("可选：手机宿主启动时请求 Tailscale 连接一次。请先在 Tailscale 完成登录和 VPN 授权；关闭此开关不会断开现有 VPN。")
         val pairHost=EditText(this).apply { hint="Pal 的 MagicDNS 主机名";isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI;setText(prefs.getString("pair.host","")) };root.addView(pairHost)
         val pairCode=EditText(this).apply { hint="八位配对码";isSingleLine=true;inputType=2 };root.addView(pairCode)
         val pairStatus=TextView(this);root.addView(pairStatus)

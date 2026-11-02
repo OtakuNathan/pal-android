@@ -51,6 +51,7 @@ class HostService:Service() {
         val intent=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
         val notification=Notification.Builder(this,"pal").setSmallIcon(R.drawable.ic_pal).setContentTitle("Pal is running").setContentText("Phone control and companion").setContentIntent(intent).setOngoing(true).build()
         ServiceCompat.startForeground(this,1,notification,if(Build.VERSION.SDK_INT>=34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+        TailnetRecovery(this).request()
         desktop=Desktop(this);chat=ChatConnection(this,scope)
         rpc=RpcServer(this,desktop,token);rpc.start(5000,false)
         scope.launch { VoiceService.phase.collect { updateReadiness() } }

@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.2、android_companion 0.3.2、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.3、android_companion 0.3.2、Pal android_browser 0.3.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -25,6 +25,14 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 4. 每台手机有独立 channel 凭据、设备 UUID、输入队列和回复日志。原有 `android_pal` 绑定保持独立。`android_devices` 列出 backend，操作时指定设备 UUID；多手机时 `_` 拒绝执行，避免操作错手机。
 
 配对只负责主机连接。手机仍需单独开启下列无障碍与本机无线 ADB 权限；两种配对是不同权限。语音模型随 APK 内置，个人声纹在手机录入。
+
+需要无人值守重连时，还要允许 Pal 和 Tailscale 在手机系统中开机、后台启动。
+ROM 提供常开 VPN 时可以将其用于 Tailscale；VPN 没有启动时，本机桌面恢复并不代表
+主机已经能通过 MagicDNS 连接。不要为此重新生成设备身份或重新录入声纹。
+
+系统不提供常开 VPN 时，可启用“随 Pal 恢复 Tailscale 连接”（默认关闭）。
+它仅在手机宿主启动时向 Tailscale 的公开 receiver 请求连接一次；实际连接状态仍以
+channel 握手为准。先在 Tailscale 完成登录和 VPN 授权。开关关闭不会断开已有 VPN。
 
 已部署旧版的主机需要分别更新两个插件；首次更新后才有配对入口。后续添加手机不需要重载插件。设备登记契约为 runtime `data/android_companion/devices.json` 的 `v=1`，文件权限 0600；长期 token 不进入 LLM 工具输出。
 

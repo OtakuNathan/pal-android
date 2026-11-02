@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.7、android_companion 0.3.2、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.8、android_companion 0.3.2、Pal android_browser 0.4.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -54,8 +54,8 @@ APK 0.4.0 内置专用手机同款 KWS、Whisper base、Silero VAD 与 CAM++ 模
 模型增加约 175 MiB 的未压缩资源。内置包明确不包含个人声纹，仍需 wizard
 录入自己的声音；录音和播报的默认关闭策略不变。
 
-聊天背景使用 desktop_avatar 的 `pal-svg-avatar.js` 中同一份 SVG 机器人，
-由原生 Canvas 绘制路径、渐变和分组动作。素材来源与摘要在 `avatar/manifest.json` 中记录。
+聊天背景使用 Pal 运行时实际选中的 `pal-raster-art.js` 分层机器人：保留原始外壳、手臂纹理和 SVG 裁剪几何，由原生 Canvas 合成并驱动眨眼、视线和关节动作。
+`avatar/manifest.json` 固定选择配置、素材、动作源码和四张纹理的摘要。同步工具为 `scripts/sync_avatar_raster.py --client <desktop_avatar/client>`；构建和运行不依赖该仓库。
 思考、工具执行、睡眠和故障状态来自 Core 的只读投影；不会显示工具参数，
 临时状态不写入聊天历史，断线时撤销状态。切换页面或退到后台暂停渲染。
 命令菜单读取 Pal 统一目录，选择命令后填入输入框，用户确认发送。
@@ -116,3 +116,16 @@ PYTHONPATH=pal-plugin:../Pal/plugins/android_browser python -m pytest -q pal-plu
 测试会核对声纹及连接配置未改变。该检查不生成 Pal 消息或录制人声。
 
 原创代码采用 [MIT](LICENSE)；通用依赖及独立声明文件保留各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 后台桌面截图
+
+APK 0.4.8 / android_browser 0.4.0 增加 `android_screenshot(device?,max_edge?)`。
+截图来自 Pal 自己后台显示器的 ImageReader，不依赖无障碍服务，也无需开启桌面预览。
+默认 1080×1920，与 `tap(x,y)` 坐标一致；可选 `max_edge` 256–1920 缩小图片，返回原始视口尺寸供坐标换算。
+RPC 携带 PNG、SHA-256、实际前台 App、桌面代次和图像年龄；Pal 侧保存为会话附件，模型文本只包含简短元数据和路径，不塞入 base64。
+Core 只对支持视觉的模型投影图片；纯文本模型需图像处理能力。
+
+无障碍缺失时可用截图、坐标点击、滑动、返回和主页；App 启动结果由系统任务信息确认。
+语义选择和文字写入仍需 App 暴露相应节点；尚未提供盲输入法。
+不读取用户主屏像素，人接管时拒绝截图，租约失效时丢弃结果；安全窗口可能呈黑色，不能用截图绕过。
+启动前检查用户主屏的可见任务，避免搬走用户正在使用的 App；Android 11 使用主屏最上层任务和已有无障碍窗口检查（多窗口检测范围较 Android 12+ 有限）。

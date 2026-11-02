@@ -57,12 +57,19 @@ sealed interface Observation {
 }
 data class BatchReceipt(val steps:List<StepReceipt>,val observation:Observation)
 
+sealed interface ForegroundApp {
+    data object Unavailable:ForegroundApp
+    data object Empty:ForegroundApp
+    data class Present(val packageName:String):ForegroundApp
+}
+
 /** A lease is captured once at admission and checked around every external operation. */
 interface Workspace {
     val displayId:DisplayId
     val epoch:Epoch
     val viewport:Viewport
     fun checkAlive()
+    fun foregroundApp():ForegroundApp=ForegroundApp.Unavailable
     fun launch(packageName:String)
     fun home()
     fun back():Boolean

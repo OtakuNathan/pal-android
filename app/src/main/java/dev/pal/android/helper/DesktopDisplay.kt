@@ -13,6 +13,13 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import dev.pal.android.control.*
+
+data class DesktopImage(val width:Int,val height:Int,val png:ByteArray,val ageMs:Long)
 
 /** Display lifetime is independent of preview subscriptions. All image ownership stays on worker. */
 class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dpi:Int):AutoCloseable {
@@ -28,6 +35,8 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
     private var scratch:Bitmap?=null
     private var scheduled=false
     private var publishedAt=0L
+    private var receivedAt=0L
+    @Volatile var frameNumber=0L;private set
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val publish=Runnable {
         scheduled=false
@@ -49,7 +58,7 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
         reader.setOnImageAvailableListener({
             val next=runCatching { reader.acquireLatestImage() }.getOrNull()
             if(next!=null) {
-                image?.close();image=next
+                image?.close();image=next;receivedAt=SystemClock.uptimeMillis();frameNumber++
                 if(enabled && !closed && !scheduled) {
                     scheduled=true;queue.postDelayed(publish,maxOf(0,publishedAt+333-SystemClock.uptimeMillis()))
                 }
@@ -66,6 +75,46 @@ class DesktopDisplay(private val owner:IPalShell,val width:Int,val height:Int,dp
             if(enabled && image!=null && !scheduled) { scheduled=true;queue.post(publish) }
             if(!enabled) { queue.removeCallbacks(publish);scheduled=false;scratch?.recycle();scratch=null;projection.value=null }
         }
+    }
+    /** One explicit full-resolution read, independent of preview subscriptions and accessibility. */
+    fun snapshot(maxEdge:Int,afterFrame:Long=-1):DesktopImage {
+        require(maxEdge in 256..1920)
+        val result=CompletableFuture<DesktopImage>()
+        val until=SystemClock.uptimeMillis()+3000
+        val attempt=object:Runnable { override fun run() {
+            if(result.isDone) return
+            if(closed) { result.completeExceptionally(ControlFailure(FaultCode.WORKSPACE_LOST,"Workspace display was released"));return }
+            val latest=image
+            if(latest==null || frameNumber<=afterFrame) {
+                if(SystemClock.uptimeMillis()>=until) result.completeExceptionally(ControlFailure(FaultCode.TIMEOUT,"Workspace has not produced an image"))
+                else queue.postDelayed(this,25)
+                return
+            }
+            try {
+                val plane=latest.planes[0];require(plane.pixelStride==4)
+                val source=plane.buffer.duplicate();val packed=ByteBuffer.allocate(width*height*4)
+                for(row in 0 until height) {
+                    source.limit(plane.buffer.limit());source.position(row*plane.rowStride);source.limit(source.position()+width*4);packed.put(source)
+                }
+                packed.flip()
+                val full=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+                var scaled:Bitmap?=null
+                try {
+                    full.copyPixelsFromBuffer(packed)
+                    val ratio=minOf(1f,maxEdge.toFloat()/maxOf(width,height))
+                    val w=maxOf(1,(width*ratio).toInt());val h=maxOf(1,(height*ratio).toInt())
+                    val bitmap=if(w==width && h==height) full else Bitmap.createScaledBitmap(full,w,h,true).also { scaled=it }
+                    val output=ByteArrayOutputStream();check(bitmap.compress(Bitmap.CompressFormat.PNG,100,output))
+                    val png=output.toByteArray();require(png.size<=10*1024*1024) { "Screenshot too large; choose a smaller max_edge" }
+                    result.complete(DesktopImage(w,h,png,(SystemClock.uptimeMillis()-receivedAt).coerceAtLeast(0)))
+                } finally { scaled?.recycle();full.recycle() }
+            } catch(e:Exception) { result.completeExceptionally(e) }
+        } }
+        check(queue.post(attempt)) { "Workspace image worker has stopped" }
+        return try { result.get(4,TimeUnit.SECONDS) }
+        catch(e:java.util.concurrent.ExecutionException) { throw (e.cause as? Exception ?: e) }
+        catch(e:java.util.concurrent.TimeoutException) { result.cancel(false);throw ControlFailure(FaultCode.TIMEOUT,"Workspace image read timed out") }
+        catch(e:InterruptedException) { result.cancel(false);Thread.currentThread().interrupt();throw e }
     }
     fun release()=close()
     override fun close() {

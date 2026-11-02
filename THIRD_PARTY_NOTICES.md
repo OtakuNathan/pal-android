@@ -14,11 +14,12 @@
 - CAM++ speaker extractor: Apache-2.0,
   https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common,
   ONNX conversion https://huggingface.co/csukuangfj/speaker-embedding-models.
-- `avatar/pal.svg` is the current project-local SVG robot from
-  `desktop_avatar/client/js/pal-svg-avatar.js`, supplied for the owner's mobile
-  build. `avatar/manifest.json` records its origin, revision, SHA-256 and the
-  desktop constructor's arm-order adaptation. Android renders the vector paths
-  and state motion natively. The software MIT license does not relicense artwork.
+- `avatar/pal.svg` and the four `avatar/*.png` textures come from the runtime-selected
+  `desktop_avatar/client/js/pal-raster-art.js` and `assets/model/pal-raster/`,
+  supplied for the owner's mobile build. `avatar/manifest.json` pins the runtime
+  selection, artwork, animation source and texture digests. Android composites
+  the original clipped textures and geometry with native state motion. The
+  software MIT license does not relicense artwork.
 
 Pinned origins, sizes and SHA-256 digests are in `scripts/voice_models.json`.
 The built-in bundle contains no voiceprint, enrollment, audio or credential.
@@ -34,4 +35,4 @@ Pal Android's original code is MIT (LICENSE). The SDK also carries META-INF/LICE
 - Sherpa-ONNX (k2-fsa): Apache-2.0; AAR 2.0.1 with its digest pinned in scripts/fetch_dependencies.py; licenses/SHERPA-ONNX.txt.
 - Speech.kt and EdgeToken.java: the Edge TTS protocol adapter and GEC implementation retain LGPL-3.0-only. Their source and build inputs are supplied here; licenses/EDGE-TTS.txt.
 
-The current source no longer contains the Mika/Droidline implementation or desktop_avatar assets from the initial prototype. Historical commits retain their original notices. Public Android platform interfaces are runtime dependencies, not vendored implementation code.
+The current source no longer contains the Mika/Droidline implementation from the initial prototype. Historical commits retain their original notices. Public Android platform interfaces are runtime dependencies, not vendored implementation code.

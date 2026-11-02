@@ -1,18 +1,26 @@
 {
-  "v": 2,
-  "format": "svg",
+  "v": 3,
+  "format": "raster-svg",
   "view_box": [
     0,
     0,
-    320,
-    500
+    591.333,
+    887
   ],
-  "sha256": "ff14d966e8a7818c1ec702dabf7c4fc4766bcb757bc95c141ad67fd6290085ee",
-  "source": "desktop_avatar/client/js/pal-svg-avatar.js",
-  "source_revision": "2f53e884033bc4b69f5fe5f0e4cc4dc6e37e8b3e",
-  "source_sha256": "2997f44ac4a68c86a005af0ebce167bf30c2b352522b025d80984e44275b5f6f",
+  "sha256": "7fbe60cb94132d0c5a349449d4282d030a584b53ecd8b8826b23418aa3930580",
+  "textures": {
+    "arm-texture.png": "dd7d6f05e8b1f050135388e5f10085634ec5606562c0730c0041198e4cfe105e",
+    "body-plate.png": "364ef887cb6cb6851e6cbdefb76dd0fa93ba1f62d02e9f4473a80b7b7f077ec4",
+    "cola-hand.png": "1a93cbb80e060696e09cc51d5c318915785e2385e1ebeb00d930b3b8b2c933c3",
+    "hand-poses.png": "60458944715095ab927a4c34f26cbfc536807cea7c645787b1aabbd03f679bf6"
+  },
+  "source": "desktop_avatar/client/js/pal-raster-art.js",
+  "source_sha256": "fa102516c6cbf69b78b599147328a438402c8628cdabb6bcb29f7e0572919ffd",
+  "selection_sha256": "045c1e09bf07badcd80886ec2e3c8f51cb529d07d3117e0dcd3727ccfe6aff3b",
+  "animation_sha256": "efdd786d9d247b2862ceec04ebf4e1268dd543c4ade4ebba7645783fee2636cf",
   "adaptations": [
-    "Resolve the artwork id to pal2d",
-    "Apply desktop constructor arm z-order"
+    "Merge the three SVG layers without changing geometry",
+    "Resolve texture URLs to pinned local assets",
+    "Render persistent-state face and arm motion with native Canvas"
   ]
 }

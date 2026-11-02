@@ -89,6 +89,16 @@ internal class TaskService(private val context:Context,private val user:Int) {
         check(result in 0..3) { "Android rejected activity launch: $result" }
     }
     fun top(display:Int):Int=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display }?.let { taskField.getInt(it) } ?: -1
+    fun topActivity(display:Int):ComponentName?=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display }
+        ?.let { taskType.getField("topActivity").get(it) as? ComponentName }
+    // Main-screen metadata is used only to reject stealing a visible user's app.
+    fun isOnMainScreen(packageName:String):Boolean {
+        val main=tasks(0).filterNotNull().filter { displayField.getInt(it)==0 }
+        return main.any {
+            (if(Build.VERSION.SDK_INT>=31) taskType.getField("isVisible").getBoolean(it) else it===main.firstOrNull()) &&
+                (taskType.getField("topActivity").get(it) as? ComponentName)?.packageName==packageName
+        }
+    }
     fun move(task:Int,display:Int) {
         val id=if(stackField==null) task else {
             val item=tasks(-1).filterNotNull().firstOrNull { taskField.getInt(it)==task } ?: error("Task is no longer available")

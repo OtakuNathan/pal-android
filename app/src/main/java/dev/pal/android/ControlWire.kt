@@ -12,6 +12,7 @@ sealed interface ControlRequest {
     data class Query(val selector:Selector):ControlRequest
     data class Execute(val batch:Batch):ControlRequest
     data object Apps:ControlRequest
+    data class Screenshot(val maxEdge:Int):ControlRequest
 }
 data class ControlEnvelope(val id:String,val session:String,val operation:ControlRequest)
 
@@ -66,6 +67,7 @@ object ControlWire {
             "query"->{ operation.fields("kind","selector");ControlRequest.Query(selector(operation.objectValue("selector"))) }
             "execute"->{ operation.fields("kind","actions");ControlRequest.Execute(batch(operation.opt("actions") as? JSONArray ?: throw IllegalArgumentException("actions must be an array"))) }
             "apps"->{ operation.fields("kind");ControlRequest.Apps }
+            "screenshot"->{ operation.fields("kind","max_edge");ControlRequest.Screenshot(operation.number("max_edge",1920).also { require(it in 256..1920) }) }
             else->throw IllegalArgumentException("Undeclared control operation")
         }
         return ControlEnvelope(id,session,typed)
@@ -79,6 +81,15 @@ object ControlWire {
         .put("surface",JSONObject().put("epoch",value.epoch.value).put("width",value.viewport.width).put("height",value.viewport.height))
         .put("items",JSONArray(value.elements.map(::element))).put("truncated",value.truncated)
     fun fault(value:Fault)=JSONObject().put("code",value.code.name).put("message",value.message)
+    fun screenshot(value:WorkspaceScreenshot):JSONObject {
+        val image=value.image
+        return JSONObject().put("surface",JSONObject().put("epoch",value.epoch.value).put("width",value.viewport.width).put("height",value.viewport.height))
+            .put("app",JSONObject().put("package",value.app?.packageName.orEmpty()).put("activity",value.app?.className.orEmpty()))
+            .put("image",JSONObject().put("mime","image/png").put("width",image.width).put("height",image.height)
+                .put("sha256",java.security.MessageDigest.getInstance("SHA-256").digest(image.png).joinToString("") { "%02x".format(it) })
+                .put("base64",android.util.Base64.encodeToString(image.png,android.util.Base64.NO_WRAP)))
+            .put("frame_age_ms",image.ageMs)
+    }
     fun receipt(value:BatchReceipt)=JSONObject().put("steps",JSONArray(value.steps.map { step->when(step) {
         StepReceipt.Applied->JSONObject().put("kind","applied")
         is StepReceipt.Rejected->JSONObject().put("kind","rejected").put("fault",fault(step.fault))

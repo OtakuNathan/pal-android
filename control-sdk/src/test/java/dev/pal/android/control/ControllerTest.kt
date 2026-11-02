@@ -9,7 +9,8 @@ class ControllerTest {
         override val displayId=DisplayId.background(2)
         override val epoch=Epoch(1)
         override val viewport=Viewport(640,960)
-        var alive=true;var effects=0
+        var alive=true;var effects=0;var app:ForegroundApp=ForegroundApp.Unavailable
+        override fun foregroundApp()=app
         override fun checkAlive() { if(!alive) throw ControlFailure(FaultCode.WORKSPACE_LOST,"lost") }
         override fun launch(packageName:String) { effects++ }
         override fun home() { effects++ }
@@ -49,6 +50,12 @@ class ControllerTest {
         val w=WorkspaceStub();val u=UiStub().apply { failAfter=0 }
         val result=controller(w,u).execute(Batch.of(listOf(Action.Back)))
         assertEquals(1,w.effects);assertEquals(StepReceipt.Applied,result.steps.single());assertTrue(result.observation is Observation.Unavailable)
+    }
+    @Test fun launchAndCoordinatesWorkWithoutAccessibility()=runBlocking {
+        val w=WorkspaceStub().apply { app=ForegroundApp.Present("com.example") };val u=UiStub().apply { failAfter=0 }
+        val result=controller(w,u).execute(Batch.of(listOf(Action.Launch("com.example"),Action.Tap(10,20),Action.Swipe(Direction.UP))))
+        assertEquals(3,w.effects);assertTrue(result.steps.all { it==StepReceipt.Applied })
+        assertTrue(result.observation is Observation.Unavailable)
     }
     @Test fun passwordAppendStopsBeforeWriteAndLaterEffects()=runBlocking {
         val w=WorkspaceStub();val u=UiStub().apply { elements=listOf(elements[0].copy(editable=true,password=true)) }

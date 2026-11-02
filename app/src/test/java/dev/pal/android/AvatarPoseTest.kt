@@ -4,22 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AvatarPoseTest {
-    @Test fun persistentStatesUseTheDesktopSvgPoses() {
+    @Test fun persistentStatesUseTheRuntimeRasterRig() {
         val standby=AvatarPose.at(PalMode.STANDBY,1f,0f)
         val thinking=AvatarPose.at(PalMode.THINKING,1f,0f)
         val working=AvatarPose.at(PalMode.WORKING,1f,0f)
         val sleeping=AvatarPose.at(PalMode.SLEEPING,1f,0f)
-        assertEquals(0f,standby.headTilt,0f);assertFalse(standby.thought)
-        assertEquals(-5f,thinking.headTilt,0f);assertTrue(thinking.thought)
-        assertEquals(0f,working.headTilt,0f);assertTrue(working.thought)
-        assertEquals(7f,sleeping.headTilt,0f);assertTrue(sleeping.closedEyes);assertTrue(sleeping.sleeping)
-        assertTrue(AvatarPose.at(PalMode.ERROR,1f,0f).surprised)
+        assertEquals(1f,standby.eyeOpen,0f);assertFalse(standby.scratch)
+        assertEquals(.72f,thinking.eyeOpen,0f);assertEquals(-10f,thinking.lookY,0f);assertTrue(thinking.scratch)
+        assertEquals(65f,thinking.shoulder,0f);assertEquals(-10f,thinking.wrist,0f)
+        assertEquals(1f,working.eyeOpen,0f);assertFalse(working.scratch)
+        assertEquals(0f,sleeping.eyeOpen,0f)
+        assertFalse(AvatarPose.at(PalMode.THINKING,5f,0f).scratch)
     }
     @Test fun blinkingDoesNotChangeSleepAndReducedMotionKeepsASettledPose() {
-        assertFalse(AvatarPose.at(PalMode.STANDBY,1f,0f).closedEyes)
-        assertTrue(AvatarPose.at(PalMode.STANDBY,1f,4.78f).closedEyes)
+        assertEquals(1f,AvatarPose.at(PalMode.STANDBY,1f,0f).eyeOpen,0f)
+        assertEquals(0f,AvatarPose.at(PalMode.STANDBY,1f,4.70f).eyeOpen,0f)
         val fixed=AvatarPose.at(PalMode.THINKING,0f,4.78f,true)
-        assertFalse(fixed.closedEyes);assertEquals(0f,fixed.bodyY,0f);assertEquals(-5f,fixed.headTilt,0f)
-        assertTrue(AvatarPose.at(PalMode.SLEEPING,0f,0f,true).closedEyes)
+        assertEquals(.72f,fixed.eyeOpen,0f);assertEquals(1f,fixed.breathingScale,0f);assertFalse(fixed.scratch)
+        assertEquals(0f,AvatarPose.at(PalMode.SLEEPING,0f,0f,true).eyeOpen,0f)
     }
 }

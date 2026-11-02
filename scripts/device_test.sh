@@ -20,4 +20,12 @@ trap cleanup EXIT
 # harness needs both packages to remain installed across separate invocations.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# Capture the native avatar before recovery tests reset application data.
+adb shell am instrument -w -r -e class dev.pal.android.AvatarContractTest dev.pal.android.test/androidx.test.runner.AndroidJUnitRunner | tee app/build/avatar-test.txt
+grep -q 'OK (1 test)' app/build/avatar-test.txt
+mkdir -p app/build/device-checks
+for pal_mode in standby thinking working sleeping error unknown; do
+  adb exec-out run-as dev.pal.android cat "cache/avatar-$pal_mode.png" > "app/build/device-checks/avatar-$pal_mode.png"
+  test -s "app/build/device-checks/avatar-$pal_mode.png"
+done
 python3 scripts/test_emulator_recovery.py

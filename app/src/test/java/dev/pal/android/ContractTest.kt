@@ -16,6 +16,13 @@ class ContractTest {
         val batch=ControlWire.batch(JSONArray("""[{"kind":"activate","target":{"selector":{"property":"text","match":{"kind":"exact","value":"确认"}}}}]"""))
         assertNull((batch.actions.single() as Action.Activate).target.ordinal)
     }
+    @Test fun screenshotRejectsForeignSurfacesAndInvalidDimensions() {
+        fun packet(operation:JSONObject)=JSONObject().put("v",1).put("id",java.util.UUID.randomUUID().toString()).put("session",java.util.UUID.randomUUID().toString()).put("operation",operation)
+        assertEquals(ControlRequest.Screenshot(1920),ControlWire.decode(packet(JSONObject("""{"kind":"screenshot"}"""))).operation)
+        for(raw in listOf("""{"kind":"screenshot","display":0}""","""{"kind":"screenshot","max_edge":255}""","""{"kind":"screenshot","max_edge":1921}""","""{"kind":"screenshot","max_edge":"720"}""","""{"kind":"screenshot","max_edge":true}""")) {
+            try { ControlWire.decode(packet(JSONObject(raw)));fail("invalid screenshot admitted") } catch(_:IllegalArgumentException) {}
+        }
+    }
     @Test fun speakerWizardRequiresThreeConsistentSamplesAndReview() {
         val wizard=Enrollment();val a=FloatArray(16) { if(it==0) 1f else 0f };val b=FloatArray(16) { if(it==1) 1f else 0f }
         wizard.accept(a)

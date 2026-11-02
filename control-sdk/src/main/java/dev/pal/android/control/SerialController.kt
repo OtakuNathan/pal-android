@@ -23,7 +23,13 @@ class Controller(private val workspace:()->Workspace,private val ui:UiPort=Andro
             val result=try {
                 w.checkAlive()
                 when(action) {
-                    is Action.Launch -> { issued=true;w.launch(action.packageName);await(w,3000) { ui.observe(w).packageName==action.packageName } }
+                    is Action.Launch -> { issued=true;w.launch(action.packageName);await(w,3000) {
+                        when(val app=w.foregroundApp()) {
+                            ForegroundApp.Unavailable->ui.observe(w).packageName==action.packageName
+                            ForegroundApp.Empty->false
+                            is ForegroundApp.Present->app.packageName==action.packageName
+                        }
+                    } }
                     is Action.Activate -> { val item=resolve(w,action.target);issued=true;checkApplied(ui.activate(w,item)) }
                     is Action.Write -> {
                         val item=resolve(w,action.target)

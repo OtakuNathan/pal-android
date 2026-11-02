@@ -97,10 +97,50 @@ class PhoneContractTest {
                     assertTrue(resumed.elements.any { it.text=="增加" })
                 }
             }
+            if(android.os.Build.VERSION.SDK_INT>=34 && mainFocus!=null) assertTrue("background input stole main focus",service.windowsOnAllDisplays[0].orEmpty().any { it.id==mainFocus && it.isFocused })
+            // Pixel reads must work with no accessibility service and no preview subscriber.
+            val servicesWithoutPal=previous.split(':').filter { it.isNotBlank() && it!=component }.joinToString(":")
+            shell("settings put secure enabled_accessibility_services '$servicesWithoutPal'")
+            eventually("accessibility disabled") { ControlAccessibilityService.instance==null }
+            try {
+                val blindTap=runBlocking { controller.execute(Batch.of(listOf(Action.Tap(button.bounds.centerX,button.bounds.centerY)))) }
+                assertEquals(StepReceipt.Applied,blindTap.steps.single());assertTrue(blindTap.observation is Observation.Unavailable)
+                val full=workspace.screenshot(1920)
+                assertEquals(1080,full.image.width);assertEquals(1920,full.image.height)
+                assertEquals(context.packageName,full.app?.packageName)
+                assertEquals("dev.pal.android.ControlFixtureActivity",full.app?.className)
+                val bitmap=android.graphics.BitmapFactory.decodeByteArray(full.image.png,0,full.image.png.size)
+                assertNotNull(bitmap);assertEquals(1080,bitmap.width);assertEquals(1920,bitmap.height);bitmap.recycle()
+                val small=workspace.screenshot(720);assertEquals(405,small.image.width);assertEquals(720,small.image.height)
+                assertEquals(full.viewport,small.viewport)
+                assertNull(current.frames.value)
+                val server=RpcServer(context,workspace,"pixel-token");server.start(5000,false)
+                try {
+                    fun rpc(path:String,body:JSONObject?=null):JSONObject {
+                        val connection=URL("http://127.0.0.1:8780$path").openConnection() as HttpURLConnection
+                        connection.setRequestProperty("Authorization","Bearer pixel-token");connection.readTimeout=10000
+                        if(body!=null) { connection.requestMethod="POST";connection.doOutput=true;connection.outputStream.use { it.write(body.toString().toByteArray()) } }
+                        return try { JSONObject(connection.inputStream.bufferedReader().use { it.readText() }) } finally { connection.disconnect() }
+                    }
+                    val session=rpc("/v1/device").getString("session");val id=UUID.randomUUID().toString()
+                    val reply=rpc("/v1/control",JSONObject().put("v",1).put("id",id).put("session",session).put("operation",JSONObject().put("kind","screenshot").put("max_edge",720)))
+                    assertEquals(id,reply.getString("id"));assertEquals("completed",reply.getString("kind"))
+                    val image=reply.getJSONObject("value").getJSONObject("image")
+                    assertEquals(720,image.getInt("height"));assertEquals("image/png",image.getString("mime"))
+                    val png=android.util.Base64.decode(image.getString("base64"),android.util.Base64.DEFAULT)
+                    assertEquals(image.getString("sha256"),java.security.MessageDigest.getInstance("SHA-256").digest(png).joinToString("") { "%02x".format(it) })
+                } finally { server.stop() }
+                workspace.takeOver()
+                assertTrue("main app guard must work without accessibility",owner.isOnMainScreen(context.packageName))
+                try { workspace.screenshot(720);fail("human desktop must reject image reads") } catch(e:ControlFailure) { assertEquals(FaultCode.HUMAN_TAKEOVER,e.code) }
+                workspace.returnControl()
+            } finally {
+                shell("settings put secure enabled_accessibility_services "+(previous.split(':').filter { it.isNotBlank() }+component).distinct().joinToString(":"))
+                eventually("accessibility restored") { ControlAccessibilityService.instance!=null }
+            }
             assertNull(current.frames.value)
             current.preview(true);eventually("preview image") { current.frames.value!=null };assertEquals(360,current.frames.value!!.width)
             current.preview(false);eventually("preview release") { current.frames.value==null }
-            if(android.os.Build.VERSION.SDK_INT>=34 && mainFocus!=null) assertTrue("background input stole main focus",service.windowsOnAllDisplays[0].orEmpty().any { it.id==mainFocus && it.isFocused })
             val task=owner.topTask(current.displayId);owner.moveTask(task,0);eventually("human takeover") { owner.topTask(0)==task }
             owner.moveTask(task,current.displayId);eventually("return to Pal") { owner.topTask(current.displayId)==task }
             owner.launch(current.displayId,context.packageName,"dev.pal.android.WorkspaceHomeActivity")

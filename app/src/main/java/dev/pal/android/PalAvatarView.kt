@@ -7,9 +7,9 @@ import android.graphics.Canvas
 import android.view.Choreographer
 import android.view.View
 
-/** Native 2D renderer for desktop_avatar's current SVG robot. */
+/** Native renderer for the runtime-selected layered artwork. */
 class PalAvatarView(context:Context):View(context),Choreographer.FrameCallback {
-    private val artwork=SvgAvatarArtwork(context)
+    private val artwork=RasterAvatarArtwork(context)
     private var requested=true
     private var running=false
     private var lastFrame=0L
@@ -41,11 +41,12 @@ class PalAvatarView(context:Context):View(context),Choreographer.FrameCallback {
     }
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        val scale=minOf(width/320f,height/500f)
+        val w=RasterAvatarArtwork.WIDTH;val h=RasterAvatarArtwork.HEIGHT
+        val scale=minOf(width/w,height/h)
         if(scale<=0f) return
         val save=canvas.save()
-        canvas.translate((width-320*scale)/2,(height-500*scale)/2);canvas.scale(scale,scale)
-        val alpha=canvas.saveLayerAlpha(0f,0f,320f,500f,184)
+        canvas.translate((width-w*scale)/2,(height-h*scale)/2);canvas.scale(scale,scale)
+        val alpha=canvas.saveLayerAlpha(0f,0f,w,h,184)
         artwork.draw(canvas,activity.mode,elapsed,clock,!ValueAnimator.areAnimatorsEnabled())
         canvas.restoreToCount(alpha);canvas.restoreToCount(save)
     }

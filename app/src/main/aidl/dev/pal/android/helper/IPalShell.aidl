@@ -1,5 +1,6 @@
 package dev.pal.android.helper;
 import android.view.Surface;
+import android.content.ComponentName;
 interface IPalShell {
  int createDisplay(in Surface surface, int width, int height, int dpi);
  void releaseDisplay();
@@ -10,4 +11,6 @@ interface IPalShell {
  int topTask(int displayId);
  void moveTask(int taskId, int displayId);
  boolean wake(int displayId);
+ ComponentName topActivity(int displayId);
+ boolean isOnMainScreen(String packageName);
 }

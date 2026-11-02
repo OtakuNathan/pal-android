@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前 APK 0.4.3、android_companion 0.3.2、Pal android_browser 0.3.0）：
+推荐使用 Tailscale 配对（当前 APK 0.4.4、android_companion 0.3.2、Pal android_browser 0.3.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -54,7 +54,8 @@ APK 0.4.0 内置专用手机同款 KWS、Whisper base、Silero VAD 与 CAM++ 模
 模型增加约 175 MiB 的未压缩资源。内置包明确不包含个人声纹，仍需 wizard
 录入自己的声音；录音和播报的默认关闭策略不变。
 
-聊天背景使用 desktop_avatar 当前同一份 Pal GLB，由原生 Filament 绘制。
+聊天背景使用 desktop_avatar 的 `pal-svg-avatar.js` 中同一份 SVG 机器人，
+由原生 Canvas 绘制路径、渐变和分组动作。素材来源与摘要在 `avatar/manifest.json` 中记录。
 思考、工具执行、睡眠和故障状态来自 Core 的只读投影；不会显示工具参数，
 临时状态不写入聊天历史，断线时撤销状态。切换页面或退到后台暂停渲染。
 命令菜单读取 Pal 统一目录，选择命令后填入输入框，用户确认发送。

@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" id="pal-svg-canvas" viewBox="0 0 320 500" role="img" aria-label="Pal robot companion">
+  <defs>
+    <linearGradient id="pal2d-shell" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fff" /><stop offset=".48" stop-color="#edf5f7" /><stop offset="1" stop-color="#9caeba" /></linearGradient>
+    <linearGradient id="pal2d-face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#263e4a" /><stop offset=".48" stop-color="#101f2b" /><stop offset="1" stop-color="#08131e" /></linearGradient>
+    <linearGradient id="pal2d-joint" x2="0" y2="1"><stop stop-color="#718996" /><stop offset="1" stop-color="#283c49" /></linearGradient>
+    <radialGradient id="pal2d-core"><stop stop-color="#efffff" /><stop offset=".5" stop-color="#99ecff" /><stop offset="1" stop-color="#29a9ce" /></radialGradient>
+    <radialGradient id="pal2d-eye"><stop stop-color="#d3ffff" /><stop offset=".45" stop-color="#3ae9ff" /><stop offset="1" stop-color="#009df1" /></radialGradient>
+    <filter id="pal2d-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2" /></filter>
+  </defs>
+  <ellipse cx="160" cy="471" rx="78" ry="7" fill="#031321" opacity=".2" />
+  <g stroke="#526d7a" stroke-width="2.2" stroke-linejoin="round">
+    <g data-part="legs">
+      <path d="M119 383 Q132 377 145 386 L144 440 L111 440Z" fill="url(#pal2d-joint)" />
+      <path d="M175 386 Q188 377 201 383 L209 440 L176 440Z" fill="url(#pal2d-joint)" />
+      <path d="M112 415 Q128 406 146 416 L147 449 L109 449Z" fill="url(#pal2d-shell)" />
+      <path d="M174 416 Q192 406 208 415 L211 449 L173 449Z" fill="url(#pal2d-shell)" />
+      <path d="M111 440 Q100 447 100 461 Q115 469 146 462 L146 443 Q131 437 111 440Z" fill="url(#pal2d-shell)" />
+      <path d="M174 443 L174 462 Q204 469 220 461 Q220 447 209 440 Q189 437 174 443Z" fill="url(#pal2d-shell)" />
+      <path d="M103 459 Q122 465 144 459 M176 459 Q198 465 217 459" fill="none" stroke="#78909d" />
+    </g>
+    <g data-part="body">
+      <path d="M112 363 Q160 350 208 363 L198 400 Q160 413 122 400Z" fill="url(#pal2d-joint)" />
+      <path d="M114 360 Q160 373 206 360 L199 389 Q160 407 121 389Z" fill="url(#pal2d-shell)" />
+      <rect x="142" y="269" width="36" height="23" rx="9" fill="url(#pal2d-joint)" />
+      <path d="M108 288 Q160 272 212 288 Q224 316 211 359 Q160 380 109 359 Q96 316 108 288Z" fill="url(#pal2d-shell)" />
+      <path d="M120 294 Q157 284 198 293" stroke="#fff" stroke-width="4" fill="none" opacity=".8" />
+      <circle cx="160" cy="324" r="24" fill="#728d9c" />
+      <circle cx="160" cy="324" r="19" fill="url(#pal2d-core)" stroke="#ccfaff" />
+      <path d="M155 315 L167 324 L155 333Z" fill="#efffff" stroke="none" />
+      <path d="M137 359 H183" stroke="#a1b3bc" />
+      <g data-part="head">
+        <path d="M160 101 L163 73" stroke="#a2bac6" stroke-width="6" />
+        <circle cx="164" cy="66" r="10" fill="url(#pal2d-core)" stroke="#d1f8ff" />
+        <rect x="40" y="172" width="25" height="68" rx="12" fill="url(#pal2d-joint)" />
+        <rect x="38" y="175" width="17" height="61" rx="9" fill="url(#pal2d-shell)" />
+        <rect x="255" y="172" width="25" height="68" rx="12" fill="url(#pal2d-joint)" />
+        <rect x="265" y="175" width="17" height="61" rx="9" fill="url(#pal2d-shell)" />
+        <path d="M54 168 Q63 104 160 104 Q257 104 266 168 L269 229 Q269 278 216 286 Q160 295 103 286 Q51 278 51 229Z" fill="url(#pal2d-shell)" />
+        <path d="M71 155 Q93 116 160 117 Q222 117 247 153" fill="none" stroke="#fff" stroke-width="5" opacity=".7" />
+        <path d="M66 182 Q71 143 113 138 Q160 130 207 138 Q249 143 254 182 L253 235 Q250 266 219 272 Q160 284 101 272 Q70 266 67 235Z" fill="url(#pal2d-face)" stroke="#718c98" />
+        <path d="M55 169 Q61 132 78 121 M268 176 L270 229 Q270 263 248 276" fill="none" stroke="#7ce9ff" stroke-width="3" opacity=".85" />
+        <path d="M42 180 L42 228 M278 180 L278 228" fill="none" stroke="#7ce9ff" stroke-width="3" />
+        <path d="M83 167 Q96 149 122 148" stroke="#fff" stroke-width="4" fill="none" opacity=".12" stroke-linecap="round" />
+        <g fill="none" stroke="#b0f4ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+          <path data-part="eye-left" d="M104 206a10 14 0 1 0 20 0a10 14 0 1 0-20 0" fill="#b0f4ff" />
+          <path data-part="eye-right" d="M196 206a10 14 0 1 0 20 0a10 14 0 1 0-20 0" fill="#b0f4ff" />
+          <path data-part="brow-left" d="M101 177 Q114 171 127 177" stroke-width="4" />
+          <path data-part="brow-right" d="M193 177 Q206 171 219 177" stroke-width="4" />
+          <path data-part="mouth" d="M147 240 Q160 251 173 240" stroke-width="4.5" />
+        </g>
+        <g data-part="blush" fill="#ffb1c8" stroke="none" opacity="0"><ellipse cx="96" cy="236" rx="10" ry="4" /><ellipse cx="224" cy="236" rx="10" ry="4" /></g>
+      </g>
+    <g data-part="arm-left">
+        <circle cx="100" cy="305" r="19" fill="url(#pal2d-joint)" />
+        <path d="M82 303 Q67 316 73 338 L93 344 Q107 325 101 311Z" fill="url(#pal2d-shell)" />
+        <g data-part="forearm-left">
+          <circle cx="82" cy="343" r="11" fill="url(#pal2d-joint)" />
+          <path d="M72 341 Q60 355 62 370 L88 377 Q98 358 92 347Z" fill="url(#pal2d-shell)" />
+          <path d="M65 372 Q55 379 61 394 Q67 401 76 397 L86 391 L88 378Z" fill="url(#pal2d-shell)" />
+          <path d="M62 383 L70 387 L78 379" fill="none" />
+        </g>
+      </g>
+      <g data-part="arm-right">
+        <circle cx="220" cy="305" r="19" fill="url(#pal2d-joint)" />
+        <path d="M219 311 Q213 325 227 344 L247 338 Q253 316 238 303Z" fill="url(#pal2d-shell)" />
+        <g data-part="forearm-right">
+          <circle cx="238" cy="343" r="11" fill="url(#pal2d-joint)" />
+          <path d="M228 347 Q222 358 232 377 L258 370 Q260 355 248 341Z" fill="url(#pal2d-shell)" />
+          <path d="M232 378 L234 391 L244 397 Q253 401 259 394 Q265 379 255 372Z" fill="url(#pal2d-shell)" />
+          <path d="M258 383 L250 387 L242 379" fill="none" />
+        </g>
+      </g>
+      </g>
+  </g>
+  <g data-part="sleep" fill="#b1edff" font-family="sans-serif" font-weight="700" text-anchor="middle" opacity="0"><text data-z="0">z</text><text data-z="1">z</text><text data-z="2">Z</text></g>
+  <g data-part="thought" fill="#b1edff" opacity="0"><circle cx="254" cy="108" r="3" /><circle cx="268" cy="96" r="4" /><circle cx="285" cy="81" r="5" /></g>
+  <g data-part="snack" opacity="0"><circle cx="99" cy="240" r="15" fill="#dba667" stroke="#976943" stroke-width="2" /><g fill="#795344"><circle cx="94" cy="235" r="2" /><circle cx="103" cy="243" r="2" /><circle cx="92" cy="247" r="2" /></g></g>
+  <g data-part="cup" opacity="0"><path d="M213 231 H235 L232 255 H216Z" fill="#c9f6ff" stroke="#6aa2b2" stroke-width="2" /><path d="M235 235 Q250 236 235 247" fill="none" stroke="#6aa2b2" stroke-width="3" /></g>
+  </svg>

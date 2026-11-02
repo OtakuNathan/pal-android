@@ -1,24 +1,18 @@
 {
-  "v": 1,
-  "sha256": "b03490dcd28ea3ee3b9bf38653773831b7b3b4d68b1f62702ae34462d0764cf2",
-  "clips": {
-    "happy": "NlaTrack",
-    "celebrate": "NlaTrack.001",
-    "excited": "Robot_Jump_Pal",
-    "greeting": "Robot_Wave_Pal",
-    "agree": "Robot_Yes_Pal",
-    "proud": "Robot_ThumbsUp_Pal",
-    "dance": "Robot_Dance_Pal",
-    "working": "working",
-    "thinking": "thinking",
-    "bored": "bored",
-    "sleepy": "sleepy",
-    "angry": "angry",
-    "awkward": "awkward",
-    "curious": "curious",
-    "error": "error",
-    "shock": "shock",
-    "snacking": "snacking",
-    "drinking": "drinking"
-  }
+  "v": 2,
+  "format": "svg",
+  "view_box": [
+    0,
+    0,
+    320,
+    500
+  ],
+  "sha256": "ff14d966e8a7818c1ec702dabf7c4fc4766bcb757bc95c141ad67fd6290085ee",
+  "source": "desktop_avatar/client/js/pal-svg-avatar.js",
+  "source_revision": "2f53e884033bc4b69f5fe5f0e4cc4dc6e37e8b3e",
+  "source_sha256": "2997f44ac4a68c86a005af0ebce167bf30c2b352522b025d80984e44275b5f6f",
+  "adaptations": [
+    "Resolve the artwork id to pal2d",
+    "Apply desktop constructor arm z-order"
+  ]
 }

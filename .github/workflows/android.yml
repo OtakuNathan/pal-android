@@ -109,8 +109,7 @@ jobs:
           disable-animations: true
           disk-size: 2048M
           emulator-boot-timeout: 180
-          # The action defaults to the retired SwiftShader GLES translator,
-          # whose 256-uniform limit aborts Filament's lit avatar material.
+          # Use the supported ANGLE backend for native UI rendering tests.
           emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           script: bash scripts/device_test.sh
       - uses: actions/upload-artifact@v4

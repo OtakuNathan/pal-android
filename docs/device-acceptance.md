@@ -81,7 +81,9 @@ passed.
   run used the fixed audio asset, not the microphone or a Pal model request.
   A full second Vivo instrumentation suite was not performed; the OEM
   accessibility limitation described above still applies.
-- The phone rendered the exact current desktop Pal GLB through native Filament.
+- The phone rendered the legacy desktop GLB through native Filament. This was
+  mistakenly described as the current desktop artwork; 0.4.4 corrects it to the
+  current SVG renderer.
   Chat displayed the connected/standby state and the shared slash-command menu.
   State updates use ephemeral channel frames, not conversation journal entries.
 - The live Telegram command catalog, the actual desktop Chromium selector and

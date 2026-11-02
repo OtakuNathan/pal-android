@@ -14,10 +14,11 @@
 - CAM++ speaker extractor: Apache-2.0,
   https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common,
   ONNX conversion https://huggingface.co/csukuangfj/speaker-embedding-models.
-- Filament 1.66.0: Apache-2.0, Google; `licenses/FILAMENT-APACHE-2.0.txt`.
-- `avatar/pal.glb` is the project-local Pal character supplied to desktop_avatar,
-  copied byte for byte for the owner's mobile build. Its hash and clips are in
-  `avatar/manifest.json`. The software MIT license does not relicense artwork.
+- `avatar/pal.svg` is the current project-local SVG robot from
+  `desktop_avatar/client/js/pal-svg-avatar.js`, supplied for the owner's mobile
+  build. `avatar/manifest.json` records its origin, revision, SHA-256 and the
+  desktop constructor's arm-order adaptation. Android renders the vector paths
+  and state motion natively. The software MIT license does not relicense artwork.
 
 Pinned origins, sizes and SHA-256 digests are in `scripts/voice_models.json`.
 The built-in bundle contains no voiceprint, enrollment, audio or credential.

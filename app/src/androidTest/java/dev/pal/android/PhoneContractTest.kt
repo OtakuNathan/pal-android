@@ -47,6 +47,12 @@ class PhoneContractTest {
         val nonce=HelperProvider.issueNonce()
         val script="CLASSPATH='${context.applicationInfo.sourceDir}' app_process /system/bin dev.pal.android.helper.HelperMain ${context.packageName} ${android.os.Process.myUid()} <<'PAL_NONCE'\n$nonce\nPAL_NONCE\n"
         val launcher=if(shell("id -u")=="0") "su 2000 sh" else "sh"
+        fun helperScript(script:String):String {
+            @Suppress("UNCHECKED_CAST")
+            val pipes=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java).invoke(automation,launcher) as Array<ParcelFileDescriptor>
+            ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use { it.write((script+"\nexit\n").toByteArray());it.flush() }
+            return ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).bufferedReader().use { it.readText() }.trim()
+        }
         @Suppress("UNCHECKED_CAST")
         val process=android.app.UiAutomation::class.java.getMethod("executeShellCommandRw",String::class.java).invoke(automation,launcher) as Array<ParcelFileDescriptor>
         ParcelFileDescriptor.AutoCloseOutputStream(process[1]).use { it.write(script.toByteArray());it.flush() }
@@ -79,7 +85,8 @@ class PhoneContractTest {
                 val classpath="${context.applicationInfo.sourceDir}:${instrument.context.applicationInfo.sourceDir}"
                 val sleepCommand="CLASSPATH='$classpath' app_process /system/bin dev.pal.android.WorkspaceSleepProbe ${current.displayId}"
                 repeat(5) {
-                    assertTrue(shell("$launcher -c \"$sleepCommand\"").contains("WORKSPACE_ASLEEP"))
+                    val slept=helperScript("$sleepCommand 2>&1")
+                    assertTrue(slept,slept.contains("WORKSPACE_ASLEEP"))
                     eventually("workspace sleep") { manager.getDisplay(current.displayId)?.state==android.view.Display.STATE_OFF }
                     val resumed=runBlocking { controller.observe() }
                     assertEquals(context.packageName,resumed.packageName)

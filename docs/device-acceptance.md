@@ -162,3 +162,121 @@ profile is only 1.19e-8. A subsequent live attempt captured 6.780 s, retained
 bad profile or a need to overwrite it. A raw-versus-VAD comparison was prepared,
 but the following retry produced no new wake event, so that comparison remains
 unmeasured. Diagnostic attachment was removed without retaining audio or vectors.
+
+## 2026-11-02 lifecycle intent and unattended recovery
+
+APK 0.4.2 uses application source `a64f8ef`; subsequent validation changes only
+modify CI and the external emulator harness. Companion 0.3.2 is installed in the
+live Pal runtime. Its authenticated phone endpoint reports connected=true,
+healthy=true and no pending inputs or deliveries. L1 restored and Core reported
+zero startup diagnostics.
+
+- Enrollment and model selection now acquire scoped maintenance leases instead
+  of turning off the persisted recording switch. Finishing, cancelling and
+  returning from a document picker restore the original choice. Nested leases
+  cannot resume input before the other owner exits. Cancelling a sample waits
+  for its recorder to close before another sample can start.
+- The microphone service holds a scoped partial wake lock and releases it during
+  both normal cleanup and destruction. System-silenced capture discards the
+  incomplete utterance and shows an actionable state. Foreground-service denial
+  does not claim that the microphone is listening.
+- Accessibility health distinguishes disabled, binding, connected, and configured
+  but disconnected states. An existing background display cannot by itself mark
+  control ready. Recovery notifications open the appropriate settings or app.
+  Boot restores the host and connection; microphone recovery follows Android's
+  foreground rules and the user's saved choice.
+- Two real WebSocket clients exercise separate Pal endpoint queues, Core bus
+  events, generation replacement, pending reply recovery and duplicate admission.
+  Another phone remains connected during replacement. Reconnect does not replay
+  COPY. Two HTTP fixture backends exercise the production device router: ambiguous
+  selection and identity changes fail before an action. These are automated
+  backends, not a claim that two physical phones were tested.
+- The radio regression includes two complete synthetic exchanges separated by
+  background noise, followed by unrelated Mandarin speech. KWS parameters and
+  the 0.60 speaker threshold remain unchanged. This does not establish the cause
+  of the earlier human wake miss or voiceprint rejection.
+- Five selected tests passed on the Vivo in 7.696 seconds: four native radio
+  checks and transcription of the known Chinese fixture. They neither captured
+  microphone audio nor submitted a Pal turn. The temporary runner was removed.
+  Following instrumentation, the OEM again marked the existing accessibility
+  service as crashed; toggling only that service in system settings restored
+  accessibility and the owned workspace.
+- The 0.4.2 APK matched its CI build artifact and downloadable copy byte for
+  byte. SHA-256:
+  `773bf0711b0f30b537d4947f1257df7a9cb14d6acf8ff0036797f98a8a3ff42b`.
+  The active speaker profile also matches its pre-enrollment backup byte for
+  byte. No profile was overwritten or filtering bypassed for acceptance.
+
+The external emulator harness additionally tests screen-off recording, actual
+SIGKILL and a full emulator reboot. Disposable AOSP emulators use a verified root
+shell for SIGKILL because Android 11/13 SELinux rejects the same-UID run-as signal.
+This path refuses real phones. Its explicit battery exemption matches the
+dedicated phone setup; Android 11 otherwise cancels sticky service restart
+records for an idle UID. Cleanup and jobs have bounded timeouts. The
+retired SwiftShader GLES translator crashed Filament's lit avatar material;
+the supported ANGLE backend renders the avatar without that translator. The
+external audio/boot harness keeps native settings in the foreground to isolate
+recovery from graphics-context teardown. Emulators cold-start the same persisted
+AVD without snapshots because ANGLE hosts on API 30/33 can deadlock on warm reboot;
+a new kernel identity and the original private app identity are still required.
+See [Android's rendering backend documentation](https://developer.android.com/studio/run/emulator-acceleration#accel-graphics).
+
+An initial physical boot restored native accessibility and workspace, but
+Tailscale did not reconnect automatically. Pal and Tailscale were then enabled
+in the dedicated Vivo's system auto-start/background-start settings. An attempted
+always-on VPN secure-setting write did not remain configured on this ROM; it is
+not counted as a successful remedy. Later phone control uses wireless ADB;
+no USB hub reset, power switching or forced enumeration is part of acceptance.
+
+The 0.4.2 Vivo baseline completed 1,800.39 seconds of screen-off/background
+operation. All 347 descriptor reads succeeded; the slowest RPC took 0.445 s.
+The app incarnation, accessibility/workspace readiness, connection preferences
+and speaker profile remained unchanged. This used an attached, charging test
+phone and active RPC polling; it is not an overnight or deep-Doze measurement.
+
+### 0.4.3 opt-in transport recovery
+
+The Vivo's auto-start permission alone did not restore its VPN after boot.
+APK 0.4.3 adds an opt-in Tailscale connection request at host creation. It uses
+Tailscale's public, explicit receiver and introduces no new Android permission,
+VPN implementation or polling task. The default is off. Missing or disabled
+Tailscale does not prevent the native host from starting; the emulator seed also
+exercises that case. A request receipt does not mark the channel connected.
+See [the upstream receiver contract](https://github.com/tailscale/tailscale-android/blob/main/android/src/main/java/com/tailscale/ipn/IPNReceiver.java).
+
+On the dedicated Vivo the option, OS auto-start/background-start permissions,
+and battery-optimization exemptions for Pal and Tailscale were enabled. A fresh
+boot then restored native accessibility/workspace in 46.41 s and the authenticated
+MagicDNS RPC backend in 52.47 s, without opening Tailscale interactively. The
+acceptance rediscovered the changed wireless-ADB port using a unicast mDNS query,
+verified a new kernel boot and app incarnation, and compared private voice,
+connection and recovery preferences before and after. The profile and device
+identity remained intact. Two separate shell-origin connect/disconnect probes
+had timed out; those are not counted as successful reconnect acceptance.
+
+The installed 0.4.3 APK is from `eb264e7`; subsequent commits only change
+validation and documentation. It matches the downloadable copy byte for byte;
+SHA-256: `435f0d027134f53b65255d1a8a75b686fc65652c2db958c5bb0bf691c5be3629`.
+
+Following that boot, 0.4.3 passed a further 300.44 seconds of screen-off polling:
+59 successful checks, maximum RPC latency 0.221 s, unchanged app incarnation,
+connection preferences and profile. The earlier 30-minute result belongs to the
+0.4.2 baseline; the final APK adds the opt-in connection request at startup.
+
+The phone was left at the first enrollment sample without starting a recording.
+The original pre-wizard recording choice was restored to on, and playback and
+transport recovery remain on. The wizard's maintenance lease pauses the input
+service; cancelling the wizard restores listening rather than disabling the
+saved switch. The original selected profile still matches its backup byte for
+byte. Re-enrollment and a full human Hey Pal / COPY / reply / OVER exchange remain
+unverified; the profile was not replaced and the threshold was not lowered.
+
+
+[Final CI](https://github.com/OtakuNathan/pal-android/actions/runs/41397009891)
+passed for `1086b53`: build/lint, 24 JVM tests, 21 companion/Pal integration
+checks, and 13 ordinary instrumentation tests on each of API 30, 33 and 36.
+Each emulator also passed the external background/screen-off, SIGKILL,
+persisted-AVD cold-boot, identity/preferences and post-open microphone checks.
+These boot checks use actual new kernels and boot receivers, not injected boot
+broadcasts or restored snapshots. The real Vivo separately passed the wireless
+Android reboot described above. Human voiceprint acceptance remains pending.

@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: OtakuNathan/Pal
-          ref: 529fe92f
+          ref: 7e7df486e77a67b1fbbc24ae4e816c40fcfb410f
           path: pal-core
       - uses: actions/setup-python@v5
         with:

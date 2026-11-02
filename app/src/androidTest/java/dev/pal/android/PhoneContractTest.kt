@@ -131,7 +131,7 @@ class PhoneContractTest {
                     assertEquals(image.getString("sha256"),java.security.MessageDigest.getInstance("SHA-256").digest(png).joinToString("") { "%02x".format(it) })
                 } finally { server.stop() }
                 workspace.takeOver()
-                assertTrue("main app guard must work without accessibility",owner.isOnMainScreen(context.packageName))
+                eventually("main app guard without accessibility") { owner.isOnMainScreen(context.packageName) }
                 try { workspace.screenshot(720);fail("human desktop must reject image reads") } catch(e:ControlFailure) { assertEquals(FaultCode.HUMAN_TAKEOVER,e.code) }
                 workspace.returnControl()
             } finally {

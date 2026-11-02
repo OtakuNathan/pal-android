@@ -390,3 +390,60 @@ All original shared preferences and selected speaker-profile bytes matched
 their pre-update values on both phones. The dedicated phone was restored to
 the untouched first enrollment sample; no recording was started. The human
 Hey Pal / voiceprint / COPY / reply / OVER acceptance remains pending.
+
+
+## 0.4.8: runtime-selected avatar and pixel observation
+
+The runtime actually selects `pal-raster-art.js`, rather than the optional
+`pal-svg-avatar.js` used in 0.4.4–0.4.7. This build pins the actual selection,
+layered SVG geometry, original textures and motion source in the asset manifest.
+Native Canvas renders the rig without a desktop service or WebView. Reviewed
+emulator PNGs show the textured shell, pupils, limbs and thinking scratch pose.
+
+Production revision `4fab113` and Pal plugin revision `7e7df486` add
+`android_screenshot` through the existing indirect capability path. The owned
+ImageReader supplies PNG pixels independently of accessibility and preview
+subscriptions. The tool validates correlation, dimensions and SHA-256, stores a
+managed artifact and returns a compact reference. Core projects image content
+for vision models. Native launch confirmation uses owned task metadata, and a
+main-screen task guard also works without accessibility. Node-based text input
+still requires an exposed editable control.
+
+A new image immediately after wake can still be a transition black frame. The
+capture now allows at least 300 ms after wake and 100 ms of frame quiet, bounded
+by a one-second settling budget on animated pages; the fresh-frame deadline is
+three seconds. It keeps the latest buffer and does not classify or discard
+frames by pixel color. No accessibility operation or main-screen wake is used.
+
+Validation:
+
+- [Android CI](https://github.com/OtakuNathan/pal-android/actions/runs/41456583642):
+  all five jobs passed, including 28 JVM tests, 47 Python companion/adapter
+  checks, 14 instrumentation cases on each of API 30/33/36, native avatar PNGs,
+  and external screen-off/process-death/boot recovery checks. API 36 also forces
+  three sleeps with accessibility disabled and verifies the first screenshot
+  contains the fixture. No instrumentation cases were skipped.
+- [Pal CI](https://github.com/OtakuNathan/Pal/actions/runs/41452497434):
+  all nine jobs passed. Local adapter/pairing and architecture checks passed
+  45 tests; the companion integration suite passed 21 tests.
+- The dedicated V2339FA has the final signed APK, SHA-256
+  `c6be05fbfda4da5621b3d8e4353a72a9122532f807cb798549bcb3d84d5aa283`,
+  version 0.4.8/code 12. Configuration and voiceprint fingerprints are unchanged.
+  Five forced sleeps returned a nonblank first PNG in 0.460–0.472 seconds and
+  preserved the main display state. Full-size 1080×1920 and resized 405×720
+  images were verified; resizing retains the native viewport dimensions.
+- The installed Pal plugin reports 0.4.0, ready/attached. Its owner completed
+  preparation and activation; no extra reload or host restart was needed.
+  A live `deepseek-v4.1-flash` turn called only the screenshot capability and
+  read an unpredictable six-digit value and button label from the dedicated
+  debug fixture. The expected value was omitted from the prompt. A coordinate
+  tap incremented the fixture counter without replaying an uncertain action.
+- The personal V2520A received the avatar/capture build `9c93754`, with identical
+  preferences and voiceprint. The final wake-settling update is verified and
+  staged on that phone; installation is awaiting physical unlock because the
+  OS rejected the locked-screen update. Its final installed hash and first
+  screenshot remain to be checked.
+
+All device operations used wireless ADB. No USB reset/re-enumeration, personal
+phone power experiments, new enrollment or human voice-capture test was used.
+The dedicated phone was returned to the first wizard sample without recording.

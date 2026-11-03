@@ -14,8 +14,14 @@ internal class DisplayInput {
     private val manager=type.getMethod("getInstance").call(null)
     private val inject=type.getMethod("injectInputEvent",InputEvent::class.java,Int::class.java)
     private val setDisplay=InputEvent::class.java.getMethod("setDisplayId",Int::class.java)
-    private fun send(display:Int,event:InputEvent):Boolean {
-        require(display>0);setDisplay.call(event,display);return inject.call(manager,event,0) as Boolean
+    private fun send(display:Int,event:InputEvent,wait:Boolean=false):Boolean {
+        require(display>0);setDisplay.call(event,display);return inject.call(manager,event,if(wait) 2 else 0) as Boolean
+    }
+    fun paste(display:Int) {
+        val down=SystemClock.uptimeMillis()
+        pasteChord { action,code,meta ->
+            send(display,KeyEvent(down,SystemClock.uptimeMillis(),action,code,0,meta,android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD),true)
+        }
     }
     fun back(display:Int):Boolean {
         val down=SystemClock.uptimeMillis()

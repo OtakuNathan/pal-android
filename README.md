@@ -17,7 +17,7 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前源码 APK 0.4.9、android_companion 0.3.2、Pal android_browser 0.5.0）：
+推荐使用 Tailscale 配对（当前源码 APK 0.4.10、android_companion 0.3.2、Pal android_browser 0.6.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -155,3 +155,24 @@ V2520A（Android 16）真机也已复现：隐藏节点测试页和微信输入�
 
 唤醒截图使用完整的一秒有界稳定等待；部分模拟器的窗口唤醒事务超过 300 ms，
 即使暂时没有新帧也可能仍处于过渡黑帧。非唤醒截图保留原有的帧安静检测。
+
+## 显式 Ctrl+V fallback（0.4.10）
+
+`android_act` 的 `input(by="clipboard",package,text)` 是单独选择的降级动作。
+先看截图、点击目标输入框，再传预期 App 包名。宿主核对后台前台 App 与聚焦窗口，
+helper 再核对 display/user/task，把 Unicode 文字临时放进系统剪贴板，向持有的后台屏幕发送一次 Ctrl+V。
+它不全选、不切换默认键盘、不发送回车；不会在失败或结果不确定时自动降级或重试。
+
+这条通路要求手机处于解锁状态。旧剪贴板读不到就拒绝覆盖；读得到则暂存在 helper 内存中，
+最后一次读回仍是自己的临时内容时才恢复。期间用户复制的新内容保留。系统剪贴板是共享资源，
+没有跨 App 原子替换接口，也不能保证 helper 异常退出时完成恢复。
+剪贴板 Binder 方法按已知 AOSP 签名与实测 vivo Android 16 签名解析并缓存，未知签名明确失败。
+不经过 vivo `ClipboardManager` 中要求普通 App 进程注册的 Settings provider 路径。
+
+按键送达只能证明已发送组合键，不能证明选中了正确输入框或文字已插入。
+因此返回 `INPUT_UNVERIFIED`/indeterminate 并停止批次，让 Pal 读截图确认后再继续。
+无障碍节点输入和严格 editor 会话输入继续使用各自原有契约，全局工具定义不变。
+
+V2520A 真机临时探针已经验证：隐藏编辑节点的测试框可输入英文、中文和 emoji，
+微信搜索框可输入完整中文测试文字；两次均恢复原剪贴板且未改变主屏焦点。
+微信测试文字已清除，没有发送消息或回车。正式封装的 APK/plugin 验收另行记录。

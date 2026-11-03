@@ -43,6 +43,10 @@ object HelperMain {
             @Synchronized override fun isOnMainScreen(packageName:String):Boolean { authorized();check(surface!=null);return platform.tasks.isOnMainScreen(packageName) }
             @Synchronized override fun editorOwnership(id:Int,packageName:String):Int { owned(id);return platform.tasks.editorOwnership(id,packageName) }
             @Synchronized override fun topActivity(id:Int):android.content.ComponentName? { owned(id);return platform.tasks.topActivity(id) }
+            @Synchronized override fun pasteText(id:Int,packageName:String,text:String) {
+                owned(id)
+                platform.clipboard.paste(text,{ platform.tasks.requirePasteTarget(id,packageName) },{ platform.input.paste(id) })
+            }
             @Synchronized override fun shutdown() { authorized();surface?.release();surface=null;Handler(Looper.getMainLooper()).post { kotlin.system.exitProcess(0) } }
         }
         val response=try { handoff(platform,pkg,uid,nonce,service) } catch(e:Exception) { android.util.Log.e("PalHelper","Authenticated handoff failed",e);return } ?: return

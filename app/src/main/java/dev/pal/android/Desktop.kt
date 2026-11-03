@@ -60,6 +60,7 @@ class Desktop(private val context:Context) {
                     else->throw ControlFailure(FaultCode.FOCUS_SCOPE,"Unknown editor ownership receipt")
                 }
             }
+            override fun paste(packageName:String,text:String) { checkAlive();current.shell.pasteText(displayId.value,packageName,text) }
             override fun foregroundApp():ForegroundApp {
                 checkAlive()
                 return current.shell.topActivity(displayId.value)?.let { ForegroundApp.Present(it.packageName) } ?: ForegroundApp.Empty

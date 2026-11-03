@@ -51,6 +51,7 @@ object ControlWire {
                 Action.Write(target(p.objectValue("target")),p.text("text"),mode)
             }
             "write_focused"->{ p.fields("kind","editor","package","text");Action.WriteFocused(p.text("editor"),p.text("package"),p.text("text")) }
+            "paste"->{ p.fields("kind","package","text");Action.Paste(p.text("package"),p.text("text")) }
             "tap"->{ p.fields("kind","x","y");Action.Tap(p.number("x"),p.number("y")) }
             "swipe"->{ p.fields("kind","direction","duration_ms");Action.Swipe(Direction.valueOf(p.text("direction").uppercase()),p.number("duration_ms",300).toLong()) }
             "settle"->{ p.fields("kind","quiet_ms","deadline_ms");Action.Settle(p.number("quiet_ms",250).toLong(),p.number("deadline_ms",2000).toLong()) }

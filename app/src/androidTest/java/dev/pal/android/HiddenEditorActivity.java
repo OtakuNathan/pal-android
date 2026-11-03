@@ -14,10 +14,21 @@ public final class HiddenEditorActivity extends android.app.Activity {
         field.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         field.setText("seed");field.setSelection(field.getText().length());setContentView(field);
+        record(field.getText().toString());
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            @Override public void afterTextChanged(android.text.Editable text) { record(text.toString()); }
+        });
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         field.post(() -> {
             field.requestFocus();
             getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(field,0);
         });
+    }
+    private void record(String text) {
+        try(java.io.OutputStream out=openFileOutput("editor-value",MODE_PRIVATE)) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch(java.io.IOException e) { throw new IllegalStateException(e); }
     }
 }

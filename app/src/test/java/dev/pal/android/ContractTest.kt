@@ -19,6 +19,13 @@ class ContractTest {
             try { ControlWire.batch(JSONArray(raw));fail("invalid focused write admitted") } catch(_:IllegalArgumentException) {}
         }
     }
+    @Test fun clipboardInputRequiresAnAppAndRejectsImplicitEditingModes() {
+        val raw="""[{"kind":"paste","package":"com.example","text":"hello"}]"""
+        assertEquals(Action.Paste("com.example","hello"),ControlWire.batch(JSONArray(raw)).actions.single())
+        for(invalid in listOf(raw.replace("\"package\":\"com.example\",",""),raw.replace("\"hello\"","\"\""),raw.replace("\"text\":\"hello\"","\"text\":\"hello\",\"send\":true"))) {
+            try { ControlWire.batch(JSONArray(invalid));fail("invalid paste admitted") } catch(_:IllegalArgumentException) {}
+        }
+    }
     @Test fun selectorDoesNotInventAnOrdinal() {
         val batch=ControlWire.batch(JSONArray("""[{"kind":"activate","target":{"selector":{"property":"text","match":{"kind":"exact","value":"确认"}}}}]"""))
         assertNull((batch.actions.single() as Action.Activate).target.ordinal)

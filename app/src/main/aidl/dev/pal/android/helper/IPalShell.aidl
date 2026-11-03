@@ -17,4 +17,5 @@ interface IPalShell {
  ComponentName topActivity(int displayId);
  boolean isOnMainScreen(String packageName);
  int editorOwnership(int displayId, String packageName);
+ void pasteText(int displayId, String packageName, String text);
 }

@@ -201,6 +201,28 @@ class PhoneContractTest {
                     assertTrue("old editor lease must reject before text dispatch",stale.steps.single() is StepReceipt.Rejected)
                 }
             }
+            // Ctrl+V is display-addressed and does not require global IME focus.
+            val clipboardPackage=instrument.context.packageName
+            val mainBeforePaste=ControlAccessibilityService.instance!!.windowsOnAllDisplays[0].orEmpty().firstOrNull { it.isFocused }?.id
+            owner.launch(current.displayId,clipboardPackage,"dev.pal.android.HiddenEditorActivity")
+            eventually("clipboard fixture window") {
+                runBlocking { controller.observe().packageName==clipboardPackage } &&
+                    ControlAccessibilityService.instance!!.windowsOnAllDisplays[current.displayId].orEmpty().any { it.isFocused && it.root?.packageName?.toString()==clipboardPackage }
+            }
+            val focusPaste=runBlocking { controller.execute(Batch.of(listOf(Action.Tap(1000,200)))) }
+            assertEquals(StepReceipt.Applied,focusPaste.steps.single())
+            assertTrue(runBlocking { controller.observe().elements.none { it.editable } })
+            val priorText=shell("run-as $clipboardPackage cat files/editor-value")
+            val clipboardText="paste-"+UUID.randomUUID()+"-中文😀"
+            val pasted=runBlocking { controller.execute(Batch.of(listOf(Action.Paste(clipboardPackage,clipboardText),Action.Home))) }
+            assertEquals(1,pasted.steps.size)
+            assertEquals(FaultCode.INPUT_UNVERIFIED,(pasted.steps.single() as StepReceipt.Indeterminate).fault.code)
+            eventually("clipboard text readback") { shell("run-as $clipboardPackage cat files/editor-value")==priorText+clipboardText }
+            assertEquals(clipboardPackage,owner.topActivity(current.displayId)?.packageName)
+            val wrongApp=runBlocking { controller.execute(Batch.of(listOf(Action.Paste("com.wrong","must not paste"),Action.Home))) }
+            assertEquals(1,wrongApp.steps.size);assertTrue(wrongApp.steps.single() is StepReceipt.Rejected)
+            assertEquals(priorText+clipboardText,shell("run-as $clipboardPackage cat files/editor-value"))
+            if(android.os.Build.VERSION.SDK_INT>=34 && mainBeforePaste!=null) assertTrue("paste stole main focus",ControlAccessibilityService.instance!!.windowsOnAllDisplays[0].orEmpty().any { it.id==mainBeforePaste && it.isFocused })
         } finally {
             desktop?.close();runCatching { HelperProvider.shell?.shutdown() }
             val end=SystemClock.elapsedRealtime()+3000;while(HelperProvider.shell!=null && SystemClock.elapsedRealtime()<end) Thread.sleep(50)

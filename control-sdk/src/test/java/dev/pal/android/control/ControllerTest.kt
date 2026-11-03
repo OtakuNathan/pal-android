@@ -21,6 +21,7 @@ class ControllerTest {
         var elements=listOf(Element(0,null,"确认","","button","Button",Rect(0,0,20,20),clickable=true))
         var focusedReceipt:StepReceipt=StepReceipt.Rejected(Fault(FaultCode.FOCUS_CHANGED,"stale"))
         override suspend fun writeFocused(workspace:Workspace,action:Action.WriteFocused)=focusedReceipt
+        override fun paste(workspace:Workspace,action:Action.Paste)=focusedReceipt
         var reads=0;var failAfter=Int.MAX_VALUE;var clicks=0
         override fun observe(workspace:Workspace,allWindows:Boolean):Frame { if(++reads>failAfter) error("snapshot unavailable");return Frame("app","Page",workspace.viewport,workspace.epoch,elements) }
         override fun activate(workspace:Workspace,element:Element):Boolean { clicks++;return true }
@@ -65,6 +66,12 @@ class ControllerTest {
             val result=controller(w,u).execute(Batch.of(listOf(Action.WriteFocused("lease","com.example","hello"),Action.Back)))
             assertEquals(listOf(receipt),result.steps);assertEquals(0,w.effects)
         }
+    }
+    @Test fun clipboardInputStopsBeforeLaterNavigation()=runBlocking {
+        val w=WorkspaceStub();val receipt=StepReceipt.Indeterminate(Fault(FaultCode.INPUT_UNVERIFIED,"inspect pixels"))
+        val u=UiStub().apply { focusedReceipt=receipt }
+        val result=controller(w,u).execute(Batch.of(listOf(Action.Paste("com.example","hello"),Action.Home)))
+        assertEquals(listOf(receipt),result.steps);assertEquals(0,w.effects)
     }
     @Test fun passwordAppendStopsBeforeWriteAndLaterEffects()=runBlocking {
         val w=WorkspaceStub();val u=UiStub().apply { elements=listOf(elements[0].copy(editable=true,password=true)) }

@@ -26,6 +26,7 @@ internal class ShellPlatform(val user:Int) {
     val displays:DisplayManager
     val input by lazy { DisplayInput() }
     val tasks by lazy { TaskService(context,user) }
+    val clipboard by lazy { ClipboardBridge(context,user) }
     private val windows by lazy { Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").call(null)!! }
     init {
         check(Process.myUid()==UID)
@@ -91,6 +92,11 @@ internal class TaskService(private val context:Context,private val user:Int) {
     fun top(display:Int):Int=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display }?.let { taskField.getInt(it) } ?: -1
     fun topActivity(display:Int):ComponentName?=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display }
         ?.let { taskType.getField("topActivity").get(it) as? ComponentName }
+    fun requirePasteTarget(display:Int,packageName:String) {
+        require(display>0 && packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")))
+        val task=tasks(display).filterNotNull().firstOrNull { displayField.getInt(it)==display } ?: error("Clipboard target task is gone")
+        check(taskType.getField("userId").getInt(task)==user && (taskType.getField("topActivity").get(task) as? ComponentName)?.packageName==packageName) { "Clipboard target app/user changed" }
+    }
     // Main-screen metadata is used only to reject stealing a visible user's app.
     fun isOnMainScreen(packageName:String):Boolean {
         val main=tasks(0).filterNotNull().filter { displayField.getInt(it)==0 }

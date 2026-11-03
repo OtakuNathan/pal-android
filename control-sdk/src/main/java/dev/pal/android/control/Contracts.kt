@@ -28,6 +28,9 @@ sealed interface Action {
     data class WriteFocused(val editor:String,val packageName:String,val text:String):Action {
         init { require(editor.isNotBlank() && editor.length<=64 && packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")) && text.length in 1..16384) }
     }
+    data class Paste(val packageName:String,val text:String):Action {
+        init { require(packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")) && text.length in 1..16384) }
+    }
     data class Tap(val x:Int,val y:Int):Action { init { require(x>=0 && y>=0) } }
     data class Swipe(val direction:Direction,val durationMs:Long=300):Action { init { require(durationMs in 100..2000) } }
     data class Settle(val quietMs:Long=250,val deadlineMs:Long=2000):Action { init { require(quietMs in 100..2000 && deadlineMs in quietMs..10000) } }
@@ -80,12 +83,14 @@ interface Workspace {
     fun checkAlive()
     fun foregroundApp():ForegroundApp=ForegroundApp.Unavailable
     fun inputOwnership(packageName:String):InputOwnership=InputOwnership.UNAVAILABLE
+    fun paste(packageName:String,text:String):Unit=throw ControlFailure(FaultCode.INPUT_UNSUPPORTED,"Clipboard paste is unavailable")
     fun launch(packageName:String)
     fun home()
     fun back():Boolean
     fun gesture(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Long):Boolean
 }
 interface UiPort {
+    fun paste(workspace:Workspace,action:Action.Paste):StepReceipt=StepReceipt.Rejected(Fault(FaultCode.INPUT_UNSUPPORTED,"Clipboard paste is unavailable"))
     fun focus(workspace:Workspace):EditorFocus=EditorFocus.Unavailable(Fault(FaultCode.INPUT_UNSUPPORTED,"Editor connections require Android 13+"))
     suspend fun writeFocused(workspace:Workspace,action:Action.WriteFocused):StepReceipt=StepReceipt.Rejected(Fault(FaultCode.INPUT_UNSUPPORTED,"Editor connections are unavailable"))
     fun observe(workspace:Workspace,allWindows:Boolean=false):Frame

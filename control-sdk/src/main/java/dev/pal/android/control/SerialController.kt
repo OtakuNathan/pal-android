@@ -23,9 +23,9 @@ class Controller(private val workspace:()->Workspace,private val ui:UiPort=Andro
             var issued=false
             val result=try {
                 w.checkAlive()
-                if(action is Action.WriteFocused) ui.writeFocused(w,action) else {
+                if(action is Action.Paste) ui.paste(w,action) else if(action is Action.WriteFocused) ui.writeFocused(w,action) else {
                     when(action) {
-                        is Action.WriteFocused->error("Focused writes have a separate dispatch receipt")
+                        is Action.WriteFocused,is Action.Paste->error("Editor and clipboard writes have separate dispatch receipts")
                         is Action.Launch -> { issued=true;w.launch(action.packageName);await(w,3000) {
                             when(val app=w.foregroundApp()) {
                                 ForegroundApp.Unavailable->ui.observe(w).packageName==action.packageName

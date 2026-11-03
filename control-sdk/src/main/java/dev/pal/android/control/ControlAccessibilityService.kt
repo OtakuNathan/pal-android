@@ -17,6 +17,19 @@ class ControlAccessibilityService:AccessibilityService() {
     internal val editors=EditorSessions(::editorScope)
     @android.annotation.TargetApi(33)
     override fun onCreateInputMethod():android.accessibilityservice.InputMethod=Api33EditorInput(this,editors)
+    internal fun pasteScope(w:Workspace,packageName:String) {
+        val app=w.foregroundApp()
+        if(app !is ForegroundApp.Present || app.packageName!=packageName)
+            throw ControlFailure(FaultCode.FOCUS_SCOPE,"Clipboard target is not the workspace foreground app")
+        val focused=windowsOnAllDisplays[w.displayId.value].orEmpty().any { window ->
+            if(window.type!=AccessibilityWindowInfo.TYPE_APPLICATION || !window.isFocused) return@any false
+            val root=window.root
+            try { root?.packageName?.toString()==packageName }
+            finally { @Suppress("DEPRECATION") if(android.os.Build.VERSION.SDK_INT<33) root?.recycle() }
+        }
+        if(!focused) throw ControlFailure(FaultCode.FOCUS_SCOPE,"No focused application window for the clipboard target")
+        w.checkAlive()
+    }
     private fun editorScope(w:Workspace,packageName:String) {
         val app=w.foregroundApp()
         if(app !is ForegroundApp.Present || app.packageName!=packageName)
@@ -107,9 +120,11 @@ class ControlAccessibilityService:AccessibilityService() {
     }
 }
 class AndroidUiPort:UiPort {
+    private val clipboard=ClipboardInput { w,pkg->service().pasteScope(w,pkg) }
     private var capture:ControlAccessibilityService.Capture?=null
     private var epoch:Epoch?=null
     private fun service()=ControlAccessibilityService.instance ?: throw ControlFailure(FaultCode.NO_ACCESSIBILITY,"Enable Pal accessibility")
+    override fun paste(workspace:Workspace,action:Action.Paste)=clipboard.write(workspace,action)
     override fun observe(workspace:Workspace,allWindows:Boolean):Frame {
         workspace.checkAlive();val s=service()
         val until=android.os.SystemClock.elapsedRealtime()+2000

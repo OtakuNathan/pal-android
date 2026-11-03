@@ -146,7 +146,8 @@ API 30/31/32 明确不支持此入口，保留节点输入。
 平台限制：AOSP Android 16 的 `WindowManagerService.hasInputMethodClientFocus` 仍要求编辑器位于全局焦点屏幕。
 Pal 在 Android 14+ 使用独立焦点且禁止抢主屏焦点，所以 Android 16 模拟器中的后台输入连接不可用，返回 `FOCUS_MISSING`/`FOCUS_SCOPE`。
 Android 13 模拟器已通过隐藏可编辑节点的真实中文/emoji 输入；这不代表 Android 16 的后台微信输入已可用。
-实现不会为获得连接而改变屏幕焦点策略；手机/OEM 支持情况必须另行验证。
+V2520A（Android 16）真机也已复现：隐藏节点测试页和微信输入框均返回 `FOCUS_MISSING`，系统输入法仍绑定主屏 0。
+实现不会为获得连接而改变屏幕焦点策略；其他手机/OEM 支持情况仍需验证。详见 [真机记录](docs/device-acceptance.md#2026-11-03-v2520a-real-device-editor-trial)。
 系统判断见 [AOSP Android 16 WMS](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/services/core/java/com/android/server/wm/WindowManagerService.java)。
 
 输入仅提交一次。可核对的编辑器读回才算 applied；提交后连接失效或无法核对则返回 indeterminate，停止后续批量动作，交给 Pal 看截图确认。

@@ -475,7 +475,8 @@ requires the top-focused display, whereas Pal's API 34+ display cannot steal
 that global focus. The API 36 contract therefore requires unavailable focus,
 rejected forged-lease input, a stopped batch and retained main-screen focus.
 The implementation does not change isolation policy to obtain an editor.
-Actual Vivo/OEM and WeChat support remains unverified.
+At this emulator-only stage, actual Vivo/OEM and WeChat support remained
+unverified; the later V2520A trial below records its result.
 
 The earlier API 36 run also exposed a wake screenshot arriving during a
 transition longer than 300 ms. Wake snapshots now wait the full bounded one
@@ -491,9 +492,10 @@ interpreter (missing `libpython3.12.so.1.0` or its executable), and fail-fast
 cancelled two macOS suites. Domain typing, core-a on both systems and macOS
 bunshin-a passed. This task does not change the sandbox implementation.
 
-The new APK/plugin are staged only. Both phones remain on 0.4.8 and the live
-android_browser plugin on 0.4.0; no installation, plugin reload, phone input,
-USB operation, host restart or human voice test was performed for this change.
+At initial build acceptance, the new APK/plugin were staged only. Both phones
+remained on 0.4.8 and the live android_browser plugin on 0.4.0; no installation,
+plugin reload, phone input, USB operation, host restart or human voice test was
+performed at that stage.
 
 Artifacts prepared from the final source:
 
@@ -514,3 +516,50 @@ passed all 14 instrumentation cases and external recovery checks; its API 36
 run provided the unavailable-editor evidence described above. Final-run API 33
 initially failed before tests because the NDK download was a corrupt archive;
 rerunning only that job passed without source changes.
+
+## 2026-11-03: V2520A real-device editor trial
+
+The personal Vivo V2520A (Android 16/API 36) was updated to the exact signed
+0.4.9/code 13 APK above. Its installed APK SHA-256 matched the CI artifact.
+Transport reused unchanged ZIP entries from the verified 0.4.8 base and
+reconstructed the complete signed APK on the phone, checked the full hash,
+then used Android's normal package installer; the update was 280,783 bytes
+in transit and was not re-signed. All ten persisted preference fingerprints
+and the selected speaker-profile fingerprint were identical before/after.
+The host, paired channel, accessibility and workspace recovered automatically.
+
+The editor path **did not work on this phone's isolated background display**:
+
+- The separate temporary hidden-editor fixture was installed without running
+  instrumentation. It exposed zero editable accessibility nodes, showed its
+  real editor/cursor in the owned screenshot, and accepted a native RPC tap.
+  Three read-only focus observations returned `FOCUS_MISSING`.
+- A deliberately unissued lease was rejected with `FOCUS_CHANGED/effect=none`.
+  The following home action in the same batch did not execute, and the fixture
+  remained current. No text was inserted.
+- WeChat initially remained visible on the human screen; native launch correctly
+  refused it with `APP_ON_MAIN_SCREEN`. After the user returned to the system
+  launcher, native launch placed WeChat on the owned display 21. Its existing
+  chat composer could be seen and tapped through screenshot coordinates, while
+  its accessibility tree contained one root and no editable node. Three focus
+  observations again returned `FOCUS_MISSING`. No text input or message send
+  was attempted in WeChat.
+- A read-only `AccessibilityManager` probe confirmed Pal's runtime service flags
+  included `FLAG_INPUT_METHOD_EDITOR` (flags 32850, mask 32768). The system IME
+  binding still reported display 0 (`mCurTokenDisplayId`, `mDisplayIdToShowIme`
+  and the client's self-reported display), while the background application
+  window had focus on display 21. This supports the global-IME-focus limitation
+  found in AOSP and the API 36 emulator, rather than a missing APK flag.
+- Main-screen window focus was unchanged across the controlled fixture and
+  WeChat probe intervals. No display isolation flags, default keyboard,
+  clipboard, power policy or accessibility-service settings were changed.
+
+Calls used the production 0.5.0 client from the checkout against the phone's
+authenticated native RPC; this was not an LLM/loaded-plugin acceptance. The
+live Pal plugin remains 0.4.0 because the underlying input path was unavailable;
+no plugin reload or host restart was performed. The dedicated phone remains
+0.4.8. The background workspace was returned home, the temporary test APK and
+transport/helper files were removed, and native accessibility/workspace readiness
+was confirmed. All device access used wireless ADB; no USB re-enumeration,
+phone reboot, voice enrollment or human voice-capture test was performed.
+Private screenshots and diagnostic records were retained locally, not committed.

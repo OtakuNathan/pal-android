@@ -2,6 +2,7 @@
 /**/build/
 /android/local.properties
 /.idea/
+/android/.idea/
 *.jks
 
 /android/app/libs/*.aar

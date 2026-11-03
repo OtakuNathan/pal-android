@@ -175,4 +175,5 @@ helper 再核对 display/user/task，把 Unicode 文字临时放进系统剪贴�
 
 V2520A 真机临时探针已经验证：隐藏编辑节点的测试框可输入英文、中文和 emoji，
 微信搜索框可输入完整中文测试文字；两次均恢复原剪贴板且未改变主屏焦点。
-微信测试文字已清除，没有发送消息或回车。正式封装的 APK/plugin 验收另行记录。
+微信测试文字已清除，没有发送消息或回车。正式 APK 0.4.10 与 plugin 0.6.0 也已部署；
+正式 RPC 在同一手机的微信搜索框完成中文/emoji 输入并保持主屏焦点，见 [验收记录](docs/device-acceptance.md#2026-11-03-explicit-ctrlv-fallback-and-final-activation)。

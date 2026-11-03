@@ -563,3 +563,78 @@ transport/helper files were removed, and native accessibility/workspace readines
 was confirmed. All device access used wireless ADB; no USB re-enumeration,
 phone reboot, voice enrollment or human voice-capture test was performed.
 Private screenshots and diagnostic records were retained locally, not committed.
+
+## 2026-11-03: explicit Ctrl+V fallback and final activation
+
+Production Android revision `ae5faec` (APK 0.4.10/code 14) and Pal revision
+`04925b56` (android_browser 0.6.0) add the explicit
+`input(by="clipboard",package,text)` variant through the existing indirect
+`android_act` capability. Global tool definitions remain unchanged. It checks
+the expected foreground app, owned focused window and helper display/user/task,
+temporarily supplies the text through the system clipboard and sends one
+display-addressed Ctrl+V chord. It never selects all, presses Enter, changes
+the default keyboard or automatically follows an uncertain input with a paste.
+The clipboard must be readable and the phone unlocked. Restoration is
+conditional on the last read still identifying the helper's temporary value;
+the shared clipboard has no cross-app atomic compare-and-swap.
+
+The initial wireless-ADB viability probe ran on V2520A with APK 0.4.9. It
+inserted an unpredictable ASCII/Chinese/emoji marker into the hidden-node test
+editor, then a separate Chinese marker into WeChat search. Both screenshots
+matched their markers; the main window focus was unchanged and both probes
+reported restoration of the initially empty clipboard. No Enter/message send
+occurred. WeChat's search query was cleared and the temporary test APK/probe
+files were removed. Several early attempts stopped before any clipboard write:
+the phone had relocked, and Vivo's public ClipboardManager also tried to acquire
+a Settings provider from an unregistered app_process. The final helper uses
+cached, explicitly recognized clipboard Binder signatures, including the Vivo
+signature verified against that phone's framework. No Mika implementation or
+new runtime dependency was incorporated.
+
+Validation of the packaged implementation:
+
+- [Android CI](https://github.com/OtakuNathan/pal-android/actions/runs/41571530355)
+  passed all five jobs: build/lint, 52 JVM tests, 62 Python companion/adapter
+  checks, and all 14 instrumentation cases on each of API 30/33/36 with zero
+  failures or skips. The native clipboard case checks exact Chinese/emoji
+  readback from the hidden-node fixture's private test file, rejects a wrong
+  target app and verifies later navigation does not execute after an
+  indeterminate paste. API 36 also checks main focus retention. All three
+  external screen-off/process-death/cold-boot recovery checks passed with no
+  automatic input replay.
+- Local Pal adapter/pairing and architecture checks passed 60 tests; the
+  companion integration suite passed 21. The
+  [Pal CI](https://github.com/OtakuNathan/Pal/actions/runs/41571467806) completed
+  with six successful jobs and three Linux failures. The failures are the same
+  isolated Python startup errors as before (missing libpython or executable
+  inside bwrap); this change does not touch sandbox code. Domain contracts,
+  core-a on both systems and all four macOS batches passed.
+- The personal V2520A now has the exact signed CI APK, SHA-256
+  `6aa58cf8c44dfcb951552f251027ccbb4027601577ff5ba72b1685f0fc546d4c`.
+  Transport reconstructed and verified the complete signed APK from its
+  unchanged 0.4.9 entries plus a 274,882-byte update, then used the normal
+  replacement installer. All ten preference fingerprints and the original
+  selected speaker-profile fingerprint matched before/after. Host/RPC,
+  accessibility and workspace recovered automatically.
+- After installation, an authenticated **production RPC** call on the phone
+  used the 0.6.0 encoder to paste `PalRPC_14441e_中文😀` into the prepared empty
+  WeChat search box. The owned screenshot showed the exact text. The receipt
+  was deliberately `INPUT_UNVERIFIED/effect=unknown`, the following home step
+  was not executed, and the physical main window focus was unchanged. This was
+  the packaged helper/SDK path, not the temporary probe. The query was then
+  cleared, the workspace returned home and staging files removed. No Enter,
+  chat-message send or user clipboard contents were returned to model context.
+- The running Pal installed package SHA-256
+  `14fce39e4e189d18de0e22873f09470c4c9f4056c5b2b76df52bc1d79b7aabac`
+  through its online package owner. Preparation/verification completed, the
+  actual android_browser 0.6.0 generation 26 was attached, cleanup_pending was
+  false and load/cleanup errors were absent. Installation already activated it,
+  so no extra reload was issued. Its real indirect android_devices call saw
+  both backends online. This was plugin activation/read-only acceptance, not
+  an LLM-driven WeChat business workflow. The dedicated phone remains 0.4.8.
+
+The APK and plugin are retained in Downloads. Large failed/old temporary build
+copies were removed after preserving reports, leaving /tmp at about 32% used
+(1.3 GiB available at final inspection). Private screenshots and fingerprints
+remain outside the repositories. No USB reset/re-enumeration, host restart,
+phone power experiment or voice enrollment was performed.

@@ -1,0 +1,5 @@
+kind = "plugin"
+id = "android_companion"
+version = "0.3.3"
+python = "host"
+host_files = ["LICENSE", "plugin.toml", "android_companion"]

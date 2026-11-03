@@ -4,20 +4,37 @@ Pal 的原生手机宿主：一个独立的后台桌面、无障碍执行 SDK、
 
 当前实现不依赖 desktop_avatar，不包含 WebView、桌宠前端，也不沿用初版从 Mika / Droidline 复制的实现。Android 系统 API 提供显示与输入能力，通用 libADB 仅负责本机提权 bootstrap。
 
+## 仓库组成
+
+APK、SDK 和 Pal 原生插件在同一个仓库维护，分别构建和分发：
+
+```text
+android/                         Gradle 工程：APK 与 control-sdk
+pal_plugin/android_browser/      手机控制 capability 原生插件
+pal_plugin/android_companion/    channel、配对与设备登记原生插件
+tests/                          Android 资源、插件、集成与验收测试
+```
+
+主机侧两个插件分别打包，使用 Pal 已有的 indirect tool call、channel 和生命周期接口。
+[Android 构建入口](android/README.md)与[Pal 插件构建入口](pal_plugin/README.md)相互独立；
+构建插件无需 Android SDK，构建 APK 无需安装 Pal。
+控制插件已从 Pal 主仓库迁入；插件 ID、Python namespace、设备 UUID、配对凭据与 runtime 数据路径均保持兼容。
+源码版本升级不代表已部署版本升级；迁移来源见[目录说明](docs/repository-layout.md)。
+
 ## 契约与边界
 
-- `control-sdk`：封闭的 `Action`、`TextMatch`、`StepReceipt`、`Observation` 类型。执行器不接收 JSON；全部动作在产生副作用前完成解析。未知命令、类型错误及多余字段被拒绝。
+- `android/control-sdk`：封闭的 `Action`、`TextMatch`、`StepReceipt`、`Observation` 类型。执行器不接收 JSON；全部动作在产生副作用前完成解析。未知命令、类型错误及多余字段被拒绝。
 - 目标默认必须唯一。多个控件匹配时返回 `AMBIGUOUS_TARGET`，调用者需显式指定 ordinal。坐标受当前后台 viewport 限定。
 - 每个执行批次捕获一次 workspace lease，绑定 display、epoch 与 helper 所有者。一个串行入口覆盖动作、等待和最终观察；人工接管也走该入口。
 - 效果回执区分已执行、未执行和结果不确定；最终观察单独成功或失败。后端不自动重放有副作用的请求。
-- `app`：原生 UI、手机 HTTP、后台 display 生命周期、按需预览、本地语音与 ADB bootstrap。
-- `pal-plugin`：独立的 `android_companion` channel。输入排队、Core 接纳、最终回复分别有明确状态；不依赖桌宠服务，也不经 TTY 调试 socket。
+- `android/app`：原生 UI、手机 HTTP、后台 display 生命周期、按需预览、本地语音与 ADB bootstrap。
+- `pal_plugin/android_companion`：独立的 `android_companion` channel。输入排队、Core 接纳、最终回复分别有明确状态；不依赖桌宠服务，也不经 TTY 调试 socket。
 
 后台 display 保持常驻。Android 16 的独立显示组可能自行休眠；每次控制或观察前只唤醒属于 Pal 的后台屏，不唤醒主屏、不持有全局亮屏锁。预览只在桌面页可见时生成，始终只持有最新一帧，关闭页面后不复制位图。手势接口在 helper 初始化时解析后缓存；启动应用直接调用系统 Binder 服务。
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前源码 APK 0.4.10、android_companion 0.3.2、Pal android_browser 0.6.0）：
+推荐使用 Tailscale 配对（当前源码 APK 0.4.11、android_companion 0.3.3、android_browser 0.6.1）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -39,7 +56,7 @@ channel 握手为准。先在 Tailscale 完成登录和 VPN 授权。开关关�
 
 以下手动连接方式保留用于已有部署：
 
-1. 在 Pal 安装并 attach `pal-plugin/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
+1. 在 Pal 安装并 attach `pal_plugin/android_companion/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
 2. APK 设置页填 `ws://<Pal 地址>:8767/v1/channel` 和 channel token，保存连接。该 token 与手机 HTTP RPC token 分开。
 3. 在设置页启用 Pal 无障碍。完成本机无线 ADB 配对；保持系统配对窗口打开，在 Pal 通知内输入配对端口和六位码。自动发现失败时填写连接端口。
 4. 复制包含 `protocol = "pal.android.v1"` 的手机 RPC 配置到 Pal 的 `data/android_browser/config.toml`。沿用 `android_browser` 原生 plugin 和已有 indirect tool call；HTTP 控制不经过 MCP。
@@ -95,20 +112,20 @@ JDK 17、SDK 36、NDK 28.2.13676358、CMake 3.22.1。开发 APK 的原生推理�
 ```sh
 git submodule update --init --recursive
 python3 scripts/fetch_dependencies.py
-./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+./android/gradlew -p android :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
 Android 11、13、16 模拟器检查后台执行、主屏焦点、中文输入、手势、接管与交还、按需预览，并用内置公开模型识别固定中文音频。个人声纹不上传 CI；真机另跑识别验收。新的实现通过验收前，已安装原型继续作为回退。
 
 CI 还会运行实际锁屏、后台驻留、进程被杀和模拟器重启：核对 channel/RPC 重连、
 身份与凭据保持、无自动输入重放、开机不擅自启动麦克风，以及打开应用后的录音恢复。
-该脚本拒绝操作真机。channel 合约 job 使用固定版本的真实 Pal，测试两个 WebSocket
+该脚本拒绝操作真机。独立的 Plugins workflow 使用固定版本的真实 Pal，测试两个 WebSocket
 客户端、插件实例替换、回复隔离、设备凭据、HTTP backend 选择及身份不匹配时零副作用。
 
-本地运行同一套集成检查：
+安装 Pal 的测试依赖后，本地运行同一套检查（不依赖旁边 Pal 仓库中的插件源码）：
 
 ```sh
-PYTHONPATH=pal-plugin:../Pal/plugins/android_browser python -m pytest -q pal-plugin/tests pal-plugin/integration
+python -m pytest -q
 ```
 
 `scripts/check_device_stability.py` 可对专用手机做 RPC 驻留测试；显式传 `--lock` 或

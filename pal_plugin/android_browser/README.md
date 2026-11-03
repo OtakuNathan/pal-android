@@ -42,6 +42,10 @@ added separately after the primitive contract is validated.
 
 ## Setup
 
+For the bundled Pal Android app, use the [repository pairing guide](../../README.md#使用).
+The following manual setup is for legacy Droidline installations. Build commands
+run from the `pal-android` repository root.
+
 1. Install the official Droidline Android app and enable its accessibility
    service, preserving other enabled services. No root or default-keyboard
    change is needed for the basic path. ADB is optional for provisioning.
@@ -52,7 +56,7 @@ added separately after the primitive contract is validated.
 3. Optionally copy `config.example.toml` to
    `<runtime_root>/data/android_browser/config.toml`. Defaults work with the
    standard local server. Restrict permissions if storing a bearer token.
-4. Build with `pal package build plugins/android_browser --output /tmp/pal-android-package`.
+4. Build with `pal package build pal_plugin/android_browser --output dist/plugins`.
    Install through `install_package` in a running Pal, or the package CLI for
    an offline runtime. Inspect the installation's activation result before
    issuing another attach/reload.

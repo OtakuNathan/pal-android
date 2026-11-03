@@ -204,6 +204,6 @@ async def run(soak_seconds, report):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser();parser.add_argument("--soak-seconds", type=int, default=60)
-    parser.add_argument("--report", type=Path, default=Path("app/build/recovery-results.json"))
+    parser.add_argument("--report", type=Path, default=Path("android/app/build/recovery-results.json"))
     arguments = parser.parse_args()
     asyncio.run(run(arguments.soak_seconds, arguments.report))

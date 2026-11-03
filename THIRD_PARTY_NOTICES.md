@@ -31,7 +31,7 @@ Pal Android's original code is MIT (LICENSE). The SDK also carries META-INF/LICE
 - spake2-android 2.2.1: LGPL-3.0; licenses/SPAKE2-LGPL-3.0.txt and licenses/EDGE-TTS-GPL-3.0.txt (GPL terms). Unmodified source: https://github.com/MuntashirAkon/spake2-java/tree/2.2.1. The published build inputs can rebuild/relink the APK with a modified AAR.
 - Bouncy Castle 1.81: Bouncy Castle license (MIT-style), licenses/BOUNCYCASTLE.txt.
 - Conscrypt Android 2.7.0: TLS provider, Apache-2.0.
-- Whisper.cpp (ggml-org): MIT, pinned by the vendor/whisper.cpp gitlink; licenses/WHISPER-MIT.txt.
+- Whisper.cpp (ggml-org): MIT, pinned by the android/vendor/whisper.cpp gitlink; licenses/WHISPER-MIT.txt.
 - Sherpa-ONNX (k2-fsa): Apache-2.0; AAR 2.0.1 with its digest pinned in scripts/fetch_dependencies.py; licenses/SHERPA-ONNX.txt.
 - Speech.kt and EdgeToken.java: the Edge TTS protocol adapter and GEC implementation retain LGPL-3.0-only. Their source and build inputs are supplied here; licenses/EDGE-TTS.txt.
 

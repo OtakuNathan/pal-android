@@ -71,6 +71,6 @@ def pack(output: Path, *, local_pack: Path | None = None) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--local-pack", type=Path)
-    parser.add_argument("--output", type=Path, default=ROOT / "app/src/main/assets/voice/default.zip")
+    parser.add_argument("--output", type=Path, default=ROOT / "android/app/src/main/assets/voice/default.zip")
     args = parser.parse_args()
     pack(args.output, local_pack=args.local_pack)

@@ -20,7 +20,7 @@ def test_real_plugin_owner_publishes_paired_channel_and_reloads(tmp_path):
     registration = wizard.provision_runtime(display_name="Phone pairing test", runtime_root=tmp_path,
                                            db_filename="test.sqlite3", pal_entrypoint="pal.runtime.test")
     db = wizard.create_database(registration)
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[2] / "pal_plugin/android_companion"
     target = tmp_path / "plugins/community/android_companion"
     shutil.copytree(source / "android_companion", target / "android_companion", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(source / "plugin.toml", target / "plugin.toml")

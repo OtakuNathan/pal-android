@@ -36,7 +36,7 @@ def main():
             assert re.fullmatch(r'[a-z-]+\.png', name)
             assets.add(name)
             element.set('href', name)
-    output = Path(__file__).resolve().parents[1] / 'app/src/main/assets/avatar'
+    output = Path(__file__).resolve().parents[1] / 'android/app/src/main/assets/avatar'
     output.mkdir(parents=True, exist_ok=True)
     data = ET.tostring(root, encoding='utf-8', xml_declaration=True)
     (output / 'pal.svg').write_bytes(data)

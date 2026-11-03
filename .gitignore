@@ -1,16 +1,18 @@
-/.gradle/
+/android/.gradle/
 /**/build/
-/local.properties
+/android/local.properties
 /.idea/
 *.jks
 
-/app/libs/*.aar
+/android/app/libs/*.aar
 /model-pack/
 /.cache/
-/app/src/main/assets/voice/*.zip
-/app/src/main/assets/voice/*.incoming
-/app/src/main/assets/notices/
+/android/app/src/main/assets/voice/*.zip
+/android/app/src/main/assets/voice/*.incoming
+/android/app/src/main/assets/notices/
 
 **/__pycache__/
 /.pytest_cache/
-/pal-plugin/.pytest_cache/
+**/.pytest_cache/
+
+/dist/

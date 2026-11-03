@@ -1,5 +1,0 @@
-kind = "plugin"
-id = "android_companion"
-version = "0.3.2"
-python = "host"
-host_files = ["plugin.toml", "android_companion"]

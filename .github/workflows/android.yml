@@ -4,20 +4,6 @@ concurrency:
   group: pal-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  channel-contracts:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: OtakuNathan/Pal
-          ref: 04925b567919cfb0d6af64baaa1fe1cd3a9d2058
-          path: pal-core
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -e './pal-core[test]'
-      - run: PYTHONPATH=pal-plugin:pal-core/plugins/android_browser python -m pytest -q pal-plugin/tests pal-plugin/integration pal-core/tests/test_android_browser_plugin.py pal-core/tests/test_android_device_pairing.py
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -28,7 +14,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pytest
-      - run: PYTHONPATH=pal-plugin python -m pytest -q pal-plugin/tests
+      - run: python -m pytest -q tests/android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,21 +39,21 @@ jobs:
               env.write(f'PAL_ANDROID_SIGNING_FILE={p}\n')
           PYKEY
       - run: python3 scripts/fetch_dependencies.py
-      - run: ./gradlew :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
+      - run: ./android/gradlew -p android :control-sdk:testDebugUnitTest :app:testDebugUnitTest :control-sdk:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
       - name: Print lint diagnostics
         if: failure()
-        run: cat app/build/reports/lint-results-debug.txt
+        run: cat android/app/build/reports/lint-results-debug.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pal-android
           path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/androidTest/debug/*.apk
-            control-sdk/build/outputs/aar/*.aar
-            app/build/reports/lint-results-debug.*
-            control-sdk/build/test-results/**/*.xml
-            app/build/test-results/**/*.xml
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/androidTest/debug/*.apk
+            android/control-sdk/build/outputs/aar/*.aar
+            android/app/build/reports/lint-results-debug.*
+            android/control-sdk/build/test-results/**/*.xml
+            android/app/build/test-results/**/*.xml
 
   compatibility:
     runs-on: ubuntu-24.04
@@ -117,9 +103,9 @@ jobs:
         with:
           name: compatibility-${{ matrix.api }}
           path: |
-            app/build/outputs/androidTest-results/
-            app/build/device-checks/
-            app/build/avatar-test.txt
-            app/build/device-logcat.txt
-            app/build/recovery-emulator.log
-            app/build/recovery-results.json
+            android/app/build/outputs/androidTest-results/
+            android/app/build/device-checks/
+            android/app/build/avatar-test.txt
+            android/app/build/device-logcat.txt
+            android/app/build/recovery-emulator.log
+            android/app/build/recovery-results.json

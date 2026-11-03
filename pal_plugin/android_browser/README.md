@@ -24,7 +24,7 @@ Example arguments for `android_act`:
 ```
 
 Steps: `launch(package)`, `touch(by,value,nth?)`, `input(by,value,text,append?,nth?)`,
-`tap(x,y)`, `swipe(x1="up"|"down"|"left"|"right",ms?)`, `back`, `home`, `recents`,
+`tap(x,y,image?)`, `swipe(x1="up"|"down"|"left"|"right",ms?)`, `back`, `home`, `recents`,
 `wait_idle(ms?,timeout?)`. Query before selecting duplicate matches. Selectors
 are evaluated live at each step; they are not stable element handles. Input
 replaces text unless `append=true`. Coordinate taps are a fallback when a
@@ -120,8 +120,9 @@ an explicit truncation flag. The legacy host remains the default only when
 
 `android_screenshot` requires Pal Android 0.4.8+. Its `device` routing matches
 other Android capabilities. Optional `max_edge` defaults to 1920 (256–1920).
-The default preserves the native viewport; resized images return both image
-and viewport dimensions so Pal can scale coordinates. RPC validates request
+The phone capture preserves the native viewport by default, but Core may resize
+the attached image. Image-coordinate taps use the final image dimensions and an
+explicit screenshot reference; see the 0.7.0 contract below. RPC validates request
 correlation, PNG dimensions and SHA-256 before storing a managed local artifact.
 The result contains metadata/path and registration status, never base64 text.
 Successful artifact registration contributes a conversation reference; Core
@@ -217,3 +218,29 @@ hidden-node fixture and Chinese text in WeChat search, with the main focus and
 clipboard preserved. Packaged APK 0.4.10 subsequently passed the real native RPC
 WeChat-search test on that phone; android_browser 0.6.0 is loaded and attached.
 See the [device acceptance record](https://github.com/OtakuNathan/pal-android/blob/main/docs/device-acceptance.md#2026-11-03-explicit-ctrlv-fallback-and-final-activation).
+
+## Image-coordinate taps (0.7.0)
+
+Pal may normalize a 1080×1920 phone capture to an 882×1568 conversation
+image. `android_screenshot` now reports the **final attachment's** `width`,
+`height`, `path` and `sha256`, after that normalization. `viewport_width` and
+`viewport_height` still describe the native desktop.
+
+Use the returned screenshot `artifact_id` for visual clicks:
+
+```json
+{"steps":[{"cmd":"tap","image":"<screenshot artifact_id>","x":441,"y":784}]}
+```
+
+The host resolves the scoped, live artifact and converts its image pixels into
+native viewport pixels (540,960 in this example). It binds routing to the original
+phone UUID and requires the same server session. No multiplier is supplied by
+the model or retained in a process-local cache; references survive plugin reload
+while their artifact lease is valid. Old screenshots without coordinate metadata
+require a new capture. Invalid references reject the entire batch before effects.
+
+Omitting `image` preserves native viewport coordinates for accessibility bounds
+and existing scripts. A reference proves a coordinate basis, not an unchanged
+page: take a new screenshot after navigation, scrolling or layout changes. This
+feature requires the native host and updates only the Pal plugin, not the APK
+wire protocol or global tool definitions.

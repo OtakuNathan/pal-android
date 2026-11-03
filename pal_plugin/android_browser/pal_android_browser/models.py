@@ -23,7 +23,7 @@ class ObserveInput(DeviceInput):
 
 class ScreenshotInput(DeviceInput):
     max_edge: int = Field(default=1920, ge=256, le=1920,
-                          description="Maximum image edge. Default preserves the native viewport so image coordinates match taps.")
+                          description="Maximum phone capture edge. Returned width/height describe the final conversation image after attachment normalization.")
 
 
 class ScreenshotOutput(StrictToolModel):
@@ -88,6 +88,8 @@ class TapStep(StrictToolModel):
     cmd: Literal["tap"]
     x: int = Field(ge=0)
     y: int = Field(ge=0)
+    image: str | None = Field(default=None, min_length=1,
+                            description="artifact_id from android_screenshot: x/y use that final image's pixels and are scaled to the phone automatically. Omit only for native viewport coordinates, e.g. accessibility bounds.")
 
 
 class SwipeStep(StrictToolModel):

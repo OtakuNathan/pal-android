@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +15,7 @@ from pal.shared.tool_protocol import EffectOutcome, RetryDirective
 
 from .client import AndroidError, AndroidHostClient
 from .devices import AndroidDeviceRouter
+from .image_coordinates import artifact_owner, convert_steps, image_file
 from .models import (ActInput, ActOutput, DevicesOutput, EmptyInput, ObserveInput,
                      QueryInput, QueryOutput, ScreenOutput, DeviceInput, AppsOutput,
                      ScreenshotInput, ScreenshotOutput, FocusOutput)
@@ -133,7 +134,7 @@ class AndroidProvider:
 
     @capability_action(namespace=OPERATION_NAMESPACE, scope="module", family="android", action_name="screenshot",
                        guidance=guidance("Capture the owned Android desktop as a PNG and attach its conversation artifact.",
-                           "Inspect pixels when accessibility is incomplete or unavailable. Requires native Pal Android. Default image pixels match viewport tap coordinates; when resized, scale coordinates to viewport_width/viewport_height. Core delivers pixels only to vision-capable models; other models need a suitable image-processing capability.",
+                           "Inspect pixels when accessibility is incomplete or unavailable. width/height and path describe the final attachment image, including Core resizing. For visual clicks use tap(image=artifact_id,x,y) in android_act: the tool scales image pixels to the native viewport. Without image, tap uses native viewport coordinates. Core delivers pixels only to vision-capable models.",
                            ("screenshot", "image", "vision", "pixels")),
                        InputModel=ScreenshotInput, OutputModel=ScreenshotOutput, aliases=("android_screenshot",),
                        examples=({},), metadata={"async_required": True}, execution=INDIRECT_UNSAFE_LOCAL_WRITE)
@@ -148,7 +149,12 @@ class AndroidProvider:
         turn_id = str(call.meta.get("turn_id") or "manual")
         stored = ArtifactIngestor(Path(root)).store_bytes(channel_kind="android_browser", bucket_id=turn_id,
             file_name=f"android-{uuid4().hex[:12]}.png", content=png, mime_type="image/png")
-        data = {key: value for key, value in result.items() if key not in {"ok", "png"}}
+        identity = result.get("device_id")
+        if identity and result.get("session"):
+            stored = replace(stored, metadata={"android_image": {"v": 1, "device": identity,
+                "session": result["session"], "viewport_width": result["viewport_width"],
+                "viewport_height": result["viewport_height"]}})
+        data = {key: value for key, value in result.items() if key not in {"ok", "png", "device_id", "session"}}
         data.update(device=args.device, path=stored.local_cached_path, artifact_id=None, registration="unavailable", registration_error=None)
         owner = getattr(runtime, "provider_registry", {}).get("artifact:artifact")
         messages = ()
@@ -158,6 +164,9 @@ class AndroidProvider:
                 if imported.status == RuntimeStatus.OK:
                     data.update(artifact_id=imported.structured["artifact_id"], registration="registered")
                     messages = imported.context_messages
+                    _, scope = artifact_owner(call)
+                    data.update(image_file(owner, data["artifact_id"], scope))
+                    data["device"] = identity or args.device
                 else:
                     data.update(registration="failed", registration_error=imported.llm_text)
             except Exception as exc:
@@ -181,16 +190,24 @@ class AndroidProvider:
 
     @capability_action(namespace=OPERATION_NAMESPACE, scope="module", family="android", action_name="act",
                        guidance=guidance("Execute up to eight explicit UI primitives, stop on error, then return a fresh screen.",
-                                         "Tap/type/swipe/navigate in an observed Android app. Batch only known steps. For node-free typing: click, inspect android_focus, then input(by=focus,package,editor,text). If no editor connection exists, explicit input(by=clipboard,package,text) sends one display-scoped Ctrl+V on an unlocked phone and temporarily replaces the clipboard. It does not prove field focus or insertion: its dispatched receipt is indeterminate and stops the batch. Inspect android_screenshot and continue only after readback. Never use this fallback to repeat an uncertain earlier input. No select-all or Enter is sent. A timeout may mean actions already ran; reconcile before retrying.", ("tap", "input", "swipe", "launch", "batch")),
+                                         "Tap/type/swipe/navigate in an observed Android app. For screenshot-based taps pass image=artifact_id and x/y in the returned image's pixels; the tool handles scaling. Omitted image means native viewport pixels, suitable for accessibility bounds. Capture again after page changes; a screenshot reference does not guarantee the UI is unchanged. Batch only known steps. For node-free typing: click, inspect android_focus, then input(by=focus,package,editor,text). If no editor connection exists, explicit input(by=clipboard,package,text) sends one display-scoped Ctrl+V on an unlocked phone and temporarily replaces the clipboard. Its unverified receipt stops the batch: inspect a screenshot before continuing. No select-all or Enter is sent. Reconcile uncertain input before retrying.", ("tap", "input", "swipe", "launch", "batch")),
                        InputModel=ActInput, OutputModel=ActOutput, aliases=("android_act",),
                        examples=({"steps": [{"cmd": "launch", "package": "com.android.settings"}]},),
                        execution=INDIRECT_EXTERNAL_WRITE)
     def act(self, call: CapabilityCall) -> CapabilityResult:
         args = ActInput.model_validate(call.args)
         try:
+            steps, device, session = convert_steps(call,
+                [step.model_dump(exclude_unset=True) for step in args.steps], args.device)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise ToolExecutionError(str(exc), error_code="android_image_coordinates_invalid",
+                                     effect_receipt=EffectReceipt(outcome=EffectOutcome.NOT_APPLIED),
+                                     retry=RetryDirective.CORRECT_INPUT) from exc
+        try:
             result = self.client.request("batch", {
-                "steps": [step.model_dump(exclude_unset=True) for step in args.steps], "stop_on_error": True,
-            }, device=args.device)
+                "steps": steps, "stop_on_error": True,
+                **({"expected_session": session} if session is not None else {}),
+            }, device=device)
         except AndroidError as exc:
             # Only this versioned protocol can attest rejection before effects.
             outcome = (EffectOutcome.NOT_APPLIED if exc.details.get("receipt_protocol") == "pal.android.v1"
@@ -216,10 +233,10 @@ class AndroidProvider:
             try:
                 # Best-effort settling is read-only; animations must not hide applied actions.
                 try:
-                    self.client.request("wait_idle", {"ms": 250, "timeout": 2}, device=args.device)
+                    self.client.request("wait_idle", {"ms": 250, "timeout": 2}, device=device)
                 except AndroidError:
                     pass
-                data["screen"] = screen(self.client.request("dump", {}, device=args.device))
+                data["screen"] = screen(self.client.request("dump", {}, device=device))
             except (AndroidError, ValueError, KeyError) as exc:
                 data["snapshot_error"] = str(exc)
         if not valid:

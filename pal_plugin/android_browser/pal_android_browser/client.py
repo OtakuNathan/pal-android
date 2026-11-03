@@ -40,6 +40,9 @@ class AndroidHostClient:
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
     def request(self, command: str, args: dict | None = None, *, device: str = "_") -> dict:
+        if self.protocol != "pal.android.v1" and args and "expected_session" in args:
+            raise AndroidError("Screenshot-referenced taps require native Pal Android",
+                               details={"receipt_protocol": "pal.android.v1", "effect": "none"})
         if self.protocol == "pal.android.v1":
             return self._native(command, args or {}, device)
         if command in {"screenshot", "focus"} or (command == "batch" and any(s.get("by") in {"focus", "clipboard"} for s in (args or {}).get("steps", []))):
@@ -109,6 +112,10 @@ class AndroidHostClient:
                 case "find_all":
                     operation = {"kind": "query", "selector": native_wire.selector(args)}
                 case "batch":
+                    expected_session = args.get("expected_session")
+                    if expected_session is not None and expected_session != info["session"]:
+                        raise AndroidError("Screenshot belongs to an expired phone server session; capture again",
+                                           details={"receipt_protocol": self.protocol, "effect": "none"})
                     operation = {"kind": "execute", "actions": [native_wire.action(step) for step in args["steps"]]}
                 case "wait_idle":
                     operation = {"kind": "execute", "actions": [native_wire.action({"cmd": "wait_idle", **args})]}
@@ -158,7 +165,7 @@ class AndroidHostClient:
                     image = native_wire.screenshot(value)
                     if max(image["width"], image["height"]) > args.get("max_edge", 1920):
                         raise ValueError("Screenshot exceeds the requested edge")
-                    return image
+                    return {**image, "device_id": info["id"], "session": info["session"]}
                 case _:
                     return native_wire.receipt(value)
         except (KeyError, ValueError, TypeError) as exc:

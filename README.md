@@ -34,7 +34,7 @@ tests/                          Android 资源、插件、集成与验收测试
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前源码 APK 0.4.11、android_companion 0.3.3、android_browser 0.6.1）：
+推荐使用 Tailscale 配对（当前源码 APK 0.4.11、android_companion 0.3.3、android_browser 0.7.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -138,7 +138,9 @@ python -m pytest -q
 
 APK 0.4.8 / android_browser 0.4.0 增加 `android_screenshot(device?,max_edge?)`。
 截图来自 Pal 自己后台显示器的 ImageReader，不依赖无障碍服务，也无需开启桌面预览。
-默认 1080×1920，与 `tap(x,y)` 坐标一致；可选 `max_edge` 256–1920 缩小图片，返回原始视口尺寸供坐标换算。
+手机默认捕获 1080×1920，可选 `max_edge` 256–1920；附件层还可能继续缩放。
+插件 0.7.0 返回最终入模图片的尺寸，`tap(image=artifact_id,x,y)` 自动换算成原始视口坐标。
+省略 `image` 时仍使用原始视口坐标，可用于无障碍控件 bounds。
 RPC 携带 PNG、SHA-256、实际前台 App、桌面代次和图像年龄；Pal 侧保存为会话附件，模型文本只包含简短元数据和路径，不塞入 base64。
 Core 只对支持视觉的模型投影图片；纯文本模型需图像处理能力。
 
@@ -194,3 +196,5 @@ V2520A 真机临时探针已经验证：隐藏编辑节点的测试框可输入�
 微信搜索框可输入完整中文测试文字；两次均恢复原剪贴板且未改变主屏焦点。
 微信测试文字已清除，没有发送消息或回车。正式 APK 0.4.10 与 plugin 0.6.0 也已部署；
 正式 RPC 在同一手机的微信搜索框完成中文/emoji 输入并保持主屏焦点，见 [验收记录](docs/device-acceptance.md#2026-11-03-explicit-ctrlv-fallback-and-final-activation)。
+
+截图点击的自动坐标换算见 [image-coordinate taps](pal_plugin/android_browser/README.md#image-coordinate-taps-070)。

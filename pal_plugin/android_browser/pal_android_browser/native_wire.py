@@ -37,6 +37,8 @@ def action(step: dict) -> dict:
             return {"kind": "write", "target": target, "text": step["text"],
                     "mode": "append" if step.get("append", False) else "replace"}
         case "tap":
+            if "image" in step:
+                raise ValueError("Resolve screenshot coordinates before native serialization")
             return {"kind": "tap", "x": step["x"], "y": step["y"]}
         case "swipe":
             return {"kind": "swipe", "direction": step["x1"], "duration_ms": step.get("ms", 300)}

@@ -81,6 +81,22 @@ def test_snapshot_is_self_contained_and_preserves_context(android):
     assert "clickable" not in data["tree"]
 
 
+@pytest.mark.parametrize('field', ['msg', 'error'])
+def test_legacy_host_error_objects_are_adapted_at_provider_exit(android, field):
+    report = 'Traceback (most recent call last):\n  File "private.py", line 7\nPermissionError: denied'
+    remote = {'message': 'denied', 'stackTrace': report}
+    details = {'ok': False, field: remote}
+    provider = android.caps.AndroidProvider(FakeClient([
+        android.client.AndroidError(str(remote), details=details)]))
+    with pytest.raises(ToolExecutionError) as caught:
+        provider.read('dump')
+    assert 'denied' in caught.value.public_reason
+    assert 'Traceback' not in caught.value.public_reason
+    assert 'private.py' not in caught.value.public_reason
+    assert caught.value.details == details
+    assert caught.value.effect_receipt.outcome == EffectOutcome.NONE
+
+
 def test_all_four_aliases_compile_and_invoke_through_indirect_path(android):
     client = FakeClient([{"ok": True, "value": [{"id": "test", "online": True}]},
                          snapshot(), {"ok": True, "value": []},
@@ -110,6 +126,19 @@ def test_uncertain_write_never_retries(android):
     assert len(client.calls) == 1
 
 
+def test_public_error_projection_preserves_screen_and_private_diagnostics(android):
+    report = 'Traceback (most recent call last):\n  File "backend.py", line 7\nOSError: disconnected'
+    data = {"results": [{"ok": False, "effect": "none", "error": report}],
+            "snapshot_error": report, "screen": {"text": report}}
+    result = android.caps.success(data, applied=True)
+    visible = json.loads(result.llm_text)
+    assert visible["results"] == [{"ok": False, "effect": "none", "error": "OSError: disconnected"}]
+    assert visible["snapshot_error"] == "OSError: disconnected"
+    assert visible["screen"] == data["screen"]
+    assert result.structured == data
+    assert result.effect_receipt.outcome == EffectOutcome.APPLIED
+
+
 def test_partial_batch_preserves_receipts_and_current_screen(android):
     steps = [{"ok": True}, {"ok": False, "error": "NOT_FOUND"}]
     client = FakeClient([{"ok": True, "results": steps}, {"ok": True}, snapshot()])
@@ -126,7 +155,7 @@ def test_snapshot_failure_does_not_erase_applied_actions(android):
                          android.client.AndroidError("animating"), android.client.AndroidError("offline")])
     result = android.caps.AndroidProvider(client).act(CapabilityCall("android_act", {"steps": [{"cmd": "home"}]}))
     assert result.effect_receipt.outcome == EffectOutcome.APPLIED
-    assert result.structured["snapshot_error"] == "offline"
+    assert result.structured["snapshot_error"] == "AndroidError: offline"
     assert result.structured["screen"] is None
 
 
@@ -299,6 +328,37 @@ def screenshot_packet():
             'app': {'package': 'com.example', 'activity': '.Canvas'}, 'frame_age_ms': 12,
             'image': {'mime': 'image/png', 'width': 1, 'height': 1,
                       'sha256': hashlib.sha256(png).hexdigest(), 'base64': base64.b64encode(png).decode()}}
+
+
+@pytest.mark.parametrize('failure_mode', ['raise', 'result'])
+def test_screenshot_registration_failure_is_brief_and_keeps_saved_image(android, tmp_path, failure_mode):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from pal.execution.contracts import CapabilityResult
+
+    report = 'Traceback (most recent call last):\n  File "private.py", line 7\nPermissionError: denied'
+    if failure_mode == 'raise':
+        error = RuntimeError('registration wrapper')
+        error.__cause__ = PermissionError('denied')
+        register = AsyncMock(side_effect=error)
+    else:
+        register = AsyncMock(return_value=CapabilityResult(status='error', llm_text=report))
+    from pal_android_browser import native_wire
+    packet = native_wire.screenshot(screenshot_packet())
+    client = FakeClient([packet])
+    provider = android.caps.AndroidProvider(client)
+    runtime = SimpleNamespace(runtime_root=tmp_path,
+        provider_registry={'artifact:artifact': SimpleNamespace(import_local_for_turn=register)})
+    result = asyncio.run(provider.screenshot(CapabilityCall('android_screenshot', args={},
+        meta={'execution_runtime': runtime, 'turn_id': 'audit'})))
+    assert result.status == 'ok'
+    assert Path(result.structured['path']).is_file()
+    assert result.effect_receipt.outcome == EffectOutcome.APPLIED
+    assert 'PermissionError: denied' in result.llm_text
+    assert 'Traceback' not in result.llm_text
+    assert 'private.py' not in result.llm_text
+    assert 'registration wrapper' not in result.llm_text
+    assert 'search_artifacts' in result.recovery_hint
 
 
 def test_screenshot_native_wire_correlates_and_rejects_corruption_without_replay(android):

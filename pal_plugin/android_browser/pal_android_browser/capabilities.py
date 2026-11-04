@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from pal.foundation import ArtifactIngestor
+from pal.foundation.diagnostics import exception_reason, diagnostic_reason, public_diagnostics
 
 from pal.execution.contracts import CapabilityCall, CapabilityResult
 from pal.execution.tool_facade import EffectReceipt, ToolExecutionError, ToolGuidance
@@ -68,10 +69,20 @@ def guidance(purpose: str, use_when: str, terms: tuple[str, ...]) -> ToolGuidanc
     )
 
 
+def android_error_reason(exc: AndroidError) -> str:
+    reason = exception_reason(exc)
+    # Legacy HTTP hosts may put an error object in msg/error. Their original
+    # payload is retained in details; do not display Python's dict repr.
+    remote = exc.details.get("msg") or exc.details.get("error")
+    return diagnostic_reason(remote) if remote else reason
+
+
 def success(data: dict, *, applied: bool = False, hint: str = "") -> CapabilityResult:
+    visible = {**data, **public_diagnostics({
+        key: data[key] for key in ("results", "snapshot_error", "registration_error") if key in data})}
     return CapabilityResult(
         status=RuntimeStatus.OK, structured=data,
-        llm_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+        llm_text=json.dumps(visible, ensure_ascii=False, separators=(",", ":")),
         effect_receipt=EffectReceipt(outcome=EffectOutcome.APPLIED) if applied else None,
         recovery_hint=hint,
     )
@@ -89,8 +100,9 @@ class AndroidProvider:
         try:
             return self.client.request(command, args, device=device)
         except AndroidError as exc:
-            raise ToolExecutionError(str(exc), error_code="android_read_failed", details=exc.details,
-                                     retry=RetryDirective.SAFE) from exc
+            raise ToolExecutionError(android_error_reason(exc), error_code="android_read_failed", details=exc.details,
+                                     retry=RetryDirective.SAFE, effect_receipt=EffectReceipt(outcome=EffectOutcome.NONE),
+                                     recovery_hint="Check device readiness and pairing before retrying the observation.") from exc
 
     @capability_action(namespace=OPERATION_NAMESPACE, scope="module", family="android", action_name="devices",
                        guidance=guidance("List paired Android devices and their readiness.", "Choose a connected phone.", ("list", "devices")),
@@ -170,13 +182,11 @@ class AndroidProvider:
                 else:
                     data.update(registration="failed", registration_error=imported.llm_text)
             except Exception as exc:
-                data.update(registration="unknown", registration_error=f"{type(exc).__name__}: {exc}")
+                data.update(registration="unknown", registration_error=exception_reason(exc))
         hint = ("Image registered; do not import it again. Core attaches pixels only when the model supports vision."
                 if data["registration"] == "registered" else
                 "Image saved. Reconcile uncertain registration with search_artifacts; when registration is unavailable, import_artifact with path.")
-        return CapabilityResult(status=RuntimeStatus.OK, structured=data,
-            llm_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")), context_messages=messages,
-            effect_receipt=EffectReceipt(outcome=EffectOutcome.APPLIED), recovery_hint=hint)
+        return replace(success(data, applied=True, hint=hint), context_messages=messages)
 
     @capability_action(namespace=OPERATION_NAMESPACE, scope="module", family="android", action_name="query",
                        guidance=guidance("Find all current controls by resource id, text, description or class.",
@@ -200,7 +210,7 @@ class AndroidProvider:
             steps, device, session = convert_steps(call,
                 [step.model_dump(exclude_unset=True) for step in args.steps], args.device)
         except (ValueError, KeyError, TypeError, OSError) as exc:
-            raise ToolExecutionError(str(exc), error_code="android_image_coordinates_invalid",
+            raise ToolExecutionError(exception_reason(exc), error_code="android_image_coordinates_invalid",
                                      effect_receipt=EffectReceipt(outcome=EffectOutcome.NOT_APPLIED),
                                      retry=RetryDirective.CORRECT_INPUT) from exc
         try:
@@ -212,7 +222,7 @@ class AndroidProvider:
             # Only this versioned protocol can attest rejection before effects.
             outcome = (EffectOutcome.NOT_APPLIED if exc.details.get("receipt_protocol") == "pal.android.v1"
                        and exc.details.get("effect") == "none" else EffectOutcome.UNKNOWN)
-            raise ToolExecutionError(str(exc), error_code="android_action_uncertain", details=exc.details,
+            raise ToolExecutionError(android_error_reason(exc), error_code="android_action_uncertain", details=exc.details,
                                      effect_receipt=EffectReceipt(outcome=outcome),
                                      retry=RetryDirective.RECONCILE_FIRST,
                                      recovery_hint="Observe the current phone state; do not replay the batch blindly.") from exc
@@ -228,7 +238,7 @@ class AndroidProvider:
                 if data["screen"] is None and not data["snapshot_error"]:
                     data["snapshot_error"] = "Host returned no snapshot"
             except (ValueError, KeyError, TypeError) as exc:
-                data["snapshot_error"] = str(exc)
+                data["snapshot_error"] = exception_reason(exc)
         else:
             try:
                 # Best-effort settling is read-only; animations must not hide applied actions.
@@ -238,14 +248,18 @@ class AndroidProvider:
                     pass
                 data["screen"] = screen(self.client.request("dump", {}, device=device))
             except (AndroidError, ValueError, KeyError) as exc:
-                data["snapshot_error"] = str(exc)
+                data["snapshot_error"] = exception_reason(exc)
         if not valid:
             outcome = EffectOutcome.UNKNOWN
             if result.get("receipt_protocol") == "pal.android.v1" and isinstance(results, list) and results:
                 effects = [step.get("effect") for step in results]
                 if all(effect in {"applied", "none"} for effect in effects):
                     outcome = EffectOutcome.APPLIED if "applied" in effects else EffectOutcome.NOT_APPLIED
-            raise ToolExecutionError("Android batch stopped or returned incomplete results", error_code="android_batch_partial",
+            receipts = public_diagnostics([
+                {key: step[key] for key in ("ok", "effect", "error", "code") if key in step}
+                for step in data["results"] if isinstance(step, dict)])
+            raise ToolExecutionError("Android batch stopped or returned incomplete results. Step receipts: "
+                                     + json.dumps(receipts, ensure_ascii=False, separators=(",", ":")), error_code="android_batch_partial",
                                      details=data, effect_receipt=EffectReceipt(outcome=outcome),
                                      retry=RetryDirective.RECONCILE_FIRST,
                                      recovery_hint="Inspect per-step receipts and current screen before continuing; do not replay completed steps.")

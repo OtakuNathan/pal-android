@@ -10,8 +10,10 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 
+from pal.core.main_context import MainContext
+from pal.execution.backend import build_execution_runtime
 from pal.artifact import ArtifactManager, ArtifactRepository, ArtifactRecordModel, ArtifactRepresentationModel, ArtifactHotStateModel
-from pal.core import PalCore
+from pal.core.runtime import PalCore
 from pal.execution import register_with_core
 from pal.execution.capability_compiler import compile_provider_subtree
 from pal.foundation import PalV2Database
@@ -65,14 +67,15 @@ def phone(tmp_path):
     client._http = http
     database = PalV2Database(tmp_path / "artifacts.sqlite3")
     database.initialize([ArtifactRecordModel, ArtifactRepresentationModel, ArtifactHotStateModel])
-    core = PalCore()
+    core = PalCore(context=MainContext(execution_runtime=build_execution_runtime()))
     register_with_core(core.context)
     core.publish_module_capabilities("execution")
     runtime = core.context.execution_runtime
     owner = ArtifactManager(runtime_root=tmp_path, repository=ArtifactRepository())
     runtime.provider_registry["artifact:artifact"] = owner
     turn_io = TurnIO()
-    runtime.register_provider_ref("core:turn_io", turn_io)
+    runtime.unregister_provider_ref("core:turn_io", expected=runtime.provider_registry.get("core:turn_io"))
+    runtime.register_provider_ref("core:turn_io", turn_io, owner_id="core")
     provider = AndroidProvider(client, runtime_root=tmp_path)
     runtime.mount_subtree(SimpleNamespace(mounted_subtree=compile_provider_subtree(
         provider, module_id="android_browser", lifecycle_scope="runtime", detachable=True)))

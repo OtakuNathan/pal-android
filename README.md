@@ -198,3 +198,7 @@ V2520A 真机临时探针已经验证：隐藏编辑节点的测试框可输入�
 正式 RPC 在同一手机的微信搜索框完成中文/emoji 输入并保持主屏焦点，见 [验收记录](docs/device-acceptance.md#2026-11-03-explicit-ctrlv-fallback-and-final-activation)。
 
 截图点击的自动坐标换算见 [image-coordinate taps](pal_plugin/android_browser/README.md#image-coordinate-taps-070)。
+
+### Pal host interface upgrade (Companion 0.4.0)
+
+The companion requires `core:control`. Pairing uses an asynchronous `ControlActionSpec` handler and sends its reply through Core. Install the rebuilt `plugin-android_companion-0.4.0.palpkg` through Pal package management. The phone wire protocol is unchanged; this host upgrade does not require replacing the Android app.

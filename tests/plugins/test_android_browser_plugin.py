@@ -1,4 +1,6 @@
 from __future__ import annotations
+from pal.core.main_context import MainContext
+from pal.execution.backend import build_execution_runtime
 
 import importlib
 import json
@@ -10,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from pal.core import PalCore as _PalCoreBootstrap
+from pal.core.runtime import PalCore as _PalCoreBootstrap
 from pal.execution.capability_compiler import compile_provider_subtree
 from pal.execution.contracts import CapabilityCall
 from pal.execution.runtime import ExecutionRuntime
@@ -408,13 +410,14 @@ def test_screenshot_indirect_path_registers_real_conversation_artifact(android, 
     client = FakeClient([wire.screenshot(packet)])
     database = PalV2Database(tmp_path / 'artifacts.sqlite3')
     database.initialize([ArtifactRecordModel, ArtifactRepresentationModel, ArtifactHotStateModel])
-    core = _PalCoreBootstrap()
+    core = _PalCoreBootstrap(context=MainContext(execution_runtime=build_execution_runtime()))
     register_with_core(core.context)
     core.publish_module_capabilities('execution')
     runtime = core.context.execution_runtime
     owner = ArtifactManager(runtime_root=tmp_path, repository=ArtifactRepository())
     runtime.provider_registry['artifact:artifact'] = owner
-    runtime.register_provider_ref('core:turn_io', ScreenshotTurnIO())
+    runtime.unregister_provider_ref("core:turn_io", expected=runtime.provider_registry.get("core:turn_io"))
+    runtime.register_provider_ref('core:turn_io', ScreenshotTurnIO(), owner_id='core')
     provider = android.caps.AndroidProvider(client, runtime_root=tmp_path)
     subtree = compile_provider_subtree(provider, module_id='android_browser', lifecycle_scope='runtime', detachable=True)
     runtime.mount_subtree(SimpleNamespace(mounted_subtree=subtree))

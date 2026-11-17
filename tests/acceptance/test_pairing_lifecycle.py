@@ -4,14 +4,18 @@ import json
 import shutil
 from pathlib import Path
 from uuid import uuid4
+from unittest.mock import AsyncMock, patch
+from pal.control.contracts import ControlAction
 
 from websockets.legacy.client import connect
 
-from pal.core import PalCore
+from pal.core.main_context import MainContext
+from pal.execution.backend import build_execution_runtime
+from pal.core.runtime import PalCore
 from pal.execution import register_with_core as register_execution
 from pal.channel import ChannelRuntime, register_with_core as register_channel
 from pal.control import ControlPlane, register_with_core as register_control
-from pal.plugins import PluginHost
+from pal.plugins.host import PluginHost
 from pal.wizard import WizardService
 
 
@@ -24,7 +28,9 @@ def test_real_plugin_owner_publishes_paired_channel_and_reloads(tmp_path):
     target = tmp_path / "plugins/community/android_companion"
     shutil.copytree(source / "android_companion", target / "android_companion", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(source / "plugin.toml", target / "plugin.toml")
-    core = PalCore()
+    core = PalCore(context=MainContext(execution_runtime=build_execution_runtime()))
+    from pal.control.runtime_contracts import CORE_CONTROL
+    core.context.port_registry.register(CORE_CONTROL, core.control_runtime)
     register_execution(core.context)
     register_control(core.context, ControlPlane())
     runtime = ChannelRuntime()
@@ -37,6 +43,12 @@ def test_real_plugin_owner_publishes_paired_channel_and_reloads(tmp_path):
     assert host._record("android_companion").attached, host._record("android_companion").last_error
 
     async def run():
+        reply = AsyncMock()
+        with patch.object(core.control_runtime, "reply", reply), patch("subprocess.run", side_effect=OSError("Tailscale unavailable")):
+            action = ControlAction("android_pair", "android_companion")
+            assert await core.context.control_action_registry.handle(action)
+            reply.assert_awaited_once()
+            assert "Tailscale" in reply.call_args.args[1]
         await runtime.start_async()
         original = runtime.get_endpoint("android_pal")
         hub = original.hub

@@ -4,6 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 import json
 import subprocess
+import asyncio
+
+from pal.core.control_action_registry import ControlActionSpec
+from pal.control.runtime_contracts import CORE_CONTROL
 
 from pal.channel.contracts import EndpointConfig
 from pal.control import ControlAction, ControlCommandSpec
@@ -50,7 +54,9 @@ class CompanionPlugin:
         def command(invocation):
             return ControlAction(action_kind="android_pair", target_scope="android_companion", route=invocation.route)
 
-        def pairing(action):
+        controls = scope.context.port_registry.observe(CORE_CONTROL)
+
+        def prepare_pairing():
             try:
                 result = subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5, check=True)
                 status = json.loads(result.stdout)
@@ -60,11 +66,15 @@ class CompanionPlugin:
             except (ValueError, KeyError, OSError, subprocess.SubprocessError):
                 return {"message": "请先在 Pal 主机启用 Tailscale 和 MagicDNS，再获取手机配对码。"}
 
+        async def pairing(action):
+            result = await asyncio.to_thread(prepare_pairing)
+            await controls.current.reply(action, result['message'])
+
         pairing_command = ControlCommandSpec(name="android_pair", handler=command, description="配对一台新的 Android 手机",
                                              usage="/android_pair", show_in_panel=True, panel_button=True, panel_label="配对手机")
         provider = FactoryChannelProvider(provider_id="android_companion", endpoint_types=("android_companion",), factory=CompanionFactory(hub))
         return ModuleHandle(module_id="android_companion", tier=MODULE_TIER_DETACHABLE, detachable=True,
-                            channel_extension=ChannelExtension(provider=provider), control_action_handlers={"android_pair": pairing},
+                            channel_extension=ChannelExtension(provider=provider), control_action_handlers={"android_pair": ControlActionSpec(pairing)},
                             control_commands=(pairing_command,))
 
 

@@ -76,6 +76,36 @@ APK 0.4.0 内置专用手机同款 KWS、Whisper base、Silero VAD 与 CAM++ 模
 思考、工具执行、睡眠和故障状态来自 Core 的只读投影；不会显示工具参数，
 临时状态不写入聊天历史，断线时撤销状态。切换页面或退到后台暂停渲染。
 命令菜单读取 Pal 统一目录，选择命令后填入输入框，用户确认发送。
+
+**Pal Native 常驻内核**通过独立 Companion sidecar 接入手机。将
+`pal_plugin/android_companion/android_companion/` 中的 `provider.toml`、
+`native_physical.py` 和同目录依赖放在运行目录的
+`channel/providers/android_companion/`。先备份并移走旧的
+`plugins/community/android_companion/`，即使停用也不能让两个清单同时声明同一种通道。
+确认 provider 和目标端点都已启用，保留 `data/channel/<endpoint_id>/` 下的
+`device`、`token` 和回执日志。一个主端点管理一个共享监听端口，建议绑定主机的
+Tailscale 地址。手机端的 channel URL 需与该地址、端口及路径一致，默认路径为
+`/v1/channel`。已配对的主手机沿用原路径。
+
+在 Pal 包里安装可选的 `android_pairing` 控制插件，将其清单放入
+`plugins/_builtin/android_pairing/plugin.toml`，并在 `config/native_tool_providers.json`
+的 `modules` 中加入 `pal.plugins_builtin.android_pairing.native_tools`。保留原有条目。
+首次激活后用 `pal control status --runtime-root <目录> --json` 检查命令。
+从私有会话发送 `/android_pair`，在新手机设置中填入返回的 MagicDNS 主机和八位码。
+每次生成都会替换旧码，五分钟内有效，最多五次尝试，成功一次即失效。
+
+命令插件仅通过本机 Unix RPC 请求配对窗口，不向模型注册工具。
+sidecar 用 Tailscale 身份绑定新设备，各手机独立持有路径、令牌及回执日志。
+新增手机在主端点下使用独立的 device_id，重启时从设备登记表和
+`data/channel/<endpoint_id>/phones/` 恢复。已有独立端点的设备需先明确管理，
+配对不会重新启用停用端点。Android Browser 仍独立安装。
+
+排查时先确认 resident 的 ready 事件列出了目标端点，再检查 WebSocket 连接及
+手机的 VoiceService。手机等待 Hey Pal 时，依次检查唤醒、OVER、有效语音、
+声纹和转写。仅在诊断期间用 `adb shell setprop log.tag.PalVoiceDiagnostic DEBUG`
+开启声纹分数日志，结束后用 `adb shell 'setprop log.tag.PalVoiceDiagnostic ""'` 关闭。
+没有声纹分数时先检查前面几个阶段。
+
 APK 不需要启动 desktop_avatar 服务或加载 WebView。
 
 录音和播报有独立开关，初始均关闭。录音需要麦克风权限；首次开启可先进入声纹 wizard，也可以明确选择不启用声纹过滤。

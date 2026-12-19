@@ -118,7 +118,7 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                             case Ack(delivery_id=delivery):
                                 self._journal.acknowledge(delivery)
                             case Input():
-                                self._input(value)
+                                await self._input(value)
                             case Hello():
                                 raise ValueError("hello may only open a connection")
                     except (ValueError, BufferError) as error:
@@ -134,7 +134,12 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
             if self._peer is socket:
                 self._peer = None; self._outgoing = None; self._features = ()
 
-    def _input(self, value: Input) -> None:
+    async def _admit(self, value: Input, request: str) -> bool:
+        return self.accept_raw({"text": value.text, "request_id": request, "source": value.source.value},
+                               event_kind=EventKind.USER_MESSAGE, correlation_id=request,
+                               reply_target={"request_id": request, "device_id": self._device}) is not None
+
+    async def _input(self, value: Input) -> None:
         if len(self._requests) >= 16 or len(self._journal.pending) >= 96:
             raise BufferError("native channel input queue is full")
         request, fresh = self._journal.claim(value)
@@ -142,12 +147,16 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
             self._publish(frame("queued", input_id=value.input_id, request_id=request, duplicate=True)); return
         self._requests[request] = value.input_id
         self._joins[request] = ReplyJoin(inputs={value.input_id})
-        accepted = self.accept_raw({"text": value.text, "request_id": request, "source": value.source.value},
-                                   event_kind=EventKind.USER_MESSAGE, correlation_id=request,
-                                   reply_target={"request_id": request, "device_id": self._device})
-        if accepted is None:
-            self._requests.pop(request); self._joins.pop(request)
-            raise ValueError("native endpoint is not attached")
+        try:
+            accepted = await self._admit(value, request)
+        except ChannelDeliveryError:
+            accepted = False
+        if not accepted:
+            joined = self._joins[request]
+            joined.ended = "failed"
+            joined.final = "Pal did not accept this message. Check the channel and send again."
+            self._complete(request, joined)
+            return
         self._publish(frame("queued", input_id=value.input_id, request_id=request, duplicate=False))
 
     def normalize_raw(self, payload):
@@ -234,13 +243,16 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
         self._activity_dirty = True
         self._wake_display()
 
+    def _owns_reply(self, event):
+        return event.get("reply_endpoint_id") == self.endpoint.endpoint_id
+
     def _core(self, topic: str, event: dict) -> None:
         if topic == "turn.input_admitted":
             request = str(event.get("request_id", "")); target = str(event.get("reply_request_id", ""))
             input_id = self._requests.get(request)
             if not input_id or event.get("endpoint_id") != self.endpoint.endpoint_id:
                 return
-            if event.get("reply_endpoint_id") != self.endpoint.endpoint_id:
+            if not self._owns_reply(event):
                 self._publish(frame("routed", input_id=input_id, endpoint_id=event.get("reply_endpoint_id", "")))
                 self._requests.pop(request, None); self._joins.pop(request, None); return
             joined = self._joins.setdefault(target, ReplyJoin())

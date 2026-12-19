@@ -1,0 +1,7 @@
+provider_id = "android_companion"
+version = "0.4.0"
+enabled = true
+
+[native_physical]
+module = "pal.channel.native_installed_provider"
+endpoint_types = ["android_companion"]

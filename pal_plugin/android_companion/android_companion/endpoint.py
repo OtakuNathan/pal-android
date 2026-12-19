@@ -17,7 +17,8 @@ from pal.channel.contracts import ChannelDeliveryError, ChannelStreamUpdate, Res
 from pal.shared import ChannelStreamUpdateKind, EventKind
 
 from .journal import Journal, project
-from .protocol import Ack, Hello, Input, decode, frame
+from .protocol import Ack, Hello, Input, InputSource, SpeechAck, StopSpeech, decode, frame
+from .speech import FORMAT, SpeechSession
 from .turns import ReplyJoin, TextDelta, SegmentEnd, StreamFailure
 from .hub import CompanionHub
 from .pairing import atomic_private_bytes
@@ -97,10 +98,13 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
             await socket.send(json.dumps(self._journal.history(), ensure_ascii=False))
             for packet in self._journal.pending.values():
                 await socket.send(json.dumps(packet, ensure_ascii=False))
+            audio = SpeechSession(socket) if getattr(socket, "request_headers", {}).get("X-Pal-Speech") == FORMAT else None
             async def writer():
                 while True:
                     packet = await self._outgoing.get()
                     if packet is not None:
+                        if audio:
+                            packet = audio.offer(packet)
                         await socket.send(json.dumps(packet, ensure_ascii=False))
                     if self._activity_dirty and "activity.v1" in self._features:
                         self._activity_dirty = False
@@ -115,15 +119,22 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                     try:
                         value = decode(raw)
                         match value:
-                            case Ack(delivery_id=delivery):
+                            case StopSpeech(delivery_id=delivery):
+                                if audio and audio.active == delivery:
+                                    await audio.stop()
+                            case Ack(delivery_id=delivery) | SpeechAck(delivery_id=delivery):
+                                if audio:
+                                    await audio.acknowledge(delivery, isinstance(value, SpeechAck))
                                 self._journal.acknowledge(delivery)
                             case Input():
-                                await self._input(value)
+                                await self._input(value, audio)
                             case Hello():
                                 raise ValueError("hello may only open a connection")
                     except (ValueError, BufferError) as error:
                         await socket.send(json.dumps(frame("error", code="rejected", message=str(error))))
             finally:
+                if audio:
+                    await audio.stop()
                 task.cancel(); await asyncio.gather(task, return_exceptions=True)
         except (ValueError, asyncio.TimeoutError):
             await socket.close(1008, "invalid native channel handshake")
@@ -139,12 +150,14 @@ class CompanionEndpoint(ChannelEndpointQueueBase):
                                event_kind=EventKind.USER_MESSAGE, correlation_id=request,
                                reply_target={"request_id": request, "device_id": self._device}) is not None
 
-    async def _input(self, value: Input) -> None:
+    async def _input(self, value: Input, audio: SpeechSession | None = None) -> None:
         if len(self._requests) >= 16 or len(self._journal.pending) >= 96:
             raise BufferError("native channel input queue is full")
         request, fresh = self._journal.claim(value)
         if not fresh:
             self._publish(frame("queued", input_id=value.input_id, request_id=request, duplicate=True)); return
+        if audio and value.source == InputSource.VOICE:
+            audio.voice.append(value.input_id)
         self._requests[request] = value.input_id
         self._joins[request] = ReplyJoin(inputs={value.input_id})
         try:

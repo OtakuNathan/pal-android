@@ -33,7 +33,17 @@ class Ack:
     delivery_id: str
 
 
-ClientFrame = Hello | Input | Ack
+@dataclass(frozen=True)
+class SpeechAck:
+    delivery_id: str
+
+
+@dataclass(frozen=True)
+class StopSpeech:
+    delivery_id: str
+
+
+ClientFrame = Hello | Input | Ack | SpeechAck | StopSpeech
 
 
 def _uuid(value: object) -> str:
@@ -64,6 +74,9 @@ def decode(raw: str) -> ClientFrame:
             if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
                 raise ValueError("text must contain 1–8192 characters")
             result = Input(_uuid(body.get("input_id")), text, InputSource(body.get("source")))
+        case "speech_ack" | "speech_stop":
+            allowed = {"v", "type", "delivery_id"}
+            result = (SpeechAck if kind == "speech_ack" else StopSpeech)(_uuid(body.get("delivery_id")))
         case "ack":
             allowed = {"v", "type", "delivery_id"}
             result = Ack(_uuid(body.get("delivery_id")))

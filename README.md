@@ -127,11 +127,24 @@ APK 0.4.1 使用无线电式话权：说 `Hey Pal，内容，OVER`。唤醒前�
 对话页可取消本次录音，关闭录音或进 wizard 也会丢弃未提交内容。
 聊天页与常驻通知显示正在录音、识别、播报及拒绝原因。
 
-模型只在手机处理：KWS 唤醒/OVER → 可选声纹过滤 → Whisper + Silero → 普通 Pal channel 输入。
+语音输入模型只在手机处理：KWS 唤醒/OVER → 可选声纹过滤 → Whisper + Silero → 普通 Pal channel 输入。
 channel 从 Core 现有总线接收真实 `turn.start`，通过协商的 `radio.v1` 临时帧关联
 本机正在等待的语音输入，随机播放一段内置 COPY 确认录音；不写历史或重连补播。
 最终回复播报后播放内置 OVER 录音，播放期间保持半双工。录音和播报开关仍独立。
 历史回放和工具轮次不触发语音；输入结果不确定时不自动重发。
+
+### 可选的 Companion 流式播报
+
+在 Companion sidecar 所用的 Python 环境安装 `edge-tts==7.4.2` 后，重新加载插件。
+新版手机通过 WebSocket 请求头 `X-Pal-Speech: yunxi-mp3-v1` 声明支持。
+旧版任一端或未安装依赖时，仍由手机合成。文字消息、预览、失败、截断和重连补发不申请合成。
+
+只有当前连接的语音输入收到成功终答且手机开启播报，手机才用 `speech_ack` 代替普通 ACK。
+主机将该终答的播报文本发给在线 Edge 语音服务，使用云希原速。
+音频通过同一连接传输，每个二进制帧以 16 字节 delivery UUID 和 1 字节类型开头，
+类型 1 为 MP3 片段，0 为完成，2 为失败。音频与播报邀请不写入投递日志。
+手机解码满 120 毫秒 PCM 后请求播放。打断通过 `speech_stop` 取消对应合成。
+开播前失败可回到手机合成，开播后失败停止本次播报，不重复朗读、不播放结束提示。
 
 模型包固定文件：encoder.onnx、decoder.onnx、joiner.onnx、tokens.txt、keywords.txt、ggml-base.bin、silero.bin；声纹另需 speaker.onnx。用 `scripts/pack_models.py` 生成 SHA-256 manifest。导入拒绝未知/重复文件、目录及超过 600 MiB 的包，验证成功才替换旧模型。模型与声纹不入库。
 

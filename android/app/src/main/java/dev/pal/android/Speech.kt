@@ -25,17 +25,25 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
     private var player:MediaPlayer?=null
     private var socket:WebSocket?=null
     private var job:Job?=null
+    private val stream=java.util.concurrent.atomic.AtomicReference<StreamSpeech?>()
     private val playback=Mutex()
     private val ttsReady=CompletableFuture<Boolean>()
     private val tts=TextToSpeech(context) { ttsReady.complete(it==TextToSpeech.SUCCESS) }
-    private fun play(block:suspend ()->Unit) {
+    private fun play(remote:StreamSpeech?=null,block:suspend ()->Unit) {
         stop()
+        stream.getAndSet(remote)?.dispose()
         job=scope.launch { playback.withLock {
             speaking=true
             try { block() }
             finally { withContext(NonCancellable+Dispatchers.Main) { player?.release();player=null;pending=null;speaking=false } }
-        } }
+        } }.also { task ->
+            if(remote!=null) task.invokeOnCompletion {
+                if(stream.compareAndSet(remote,null)) remote.dispose()
+            }
+        }
     }
+    internal fun receive(bytes:ByteString) { stream.get()?.receive(bytes) }
+    internal fun disconnected() { stream.get()?.fail() }
     private suspend fun audio(file:File) {
         val done=CompletableFuture<Unit>();pending=done
         withContext(Dispatchers.Main) {
@@ -59,11 +67,25 @@ class Speech(private val context:Context,private val scope:CoroutineScope) {
         try { preset("ack-${kotlin.random.Random.nextInt(1,4)}.mp3") }
         catch(e:Exception) { if(e is CancellationException) throw e;lastEngine="COPY unavailable" }
     }
-    fun say(text:String,radio:Boolean=false) {
+    fun say(text:String,radio:Boolean=false)=speak(text,radio,null)
+    internal fun sayStream(text:String,remote:StreamSpeech)=speak(text,true,remote)
+    private fun speak(text:String,radio:Boolean,remote:StreamSpeech?) {
         if(text.isBlank() && !radio) return
-        play {
+        play(remote) {
             var delivered=text.isBlank()
-            if(text.isNotBlank()) try {
+            if(remote!=null) try {
+                lastEngine="Companion Yunxi"
+                remote.play()
+                delivered=true
+            } catch(e:Exception) {
+                if(e is CancellationException) throw e
+                lastEngine="Companion interrupted (${e.javaClass.simpleName})"
+                android.util.Log.w("PalVoice",lastEngine)
+                if(remote.started) return@play
+            } finally {
+                if(stream.compareAndSet(remote,null)) remote.dispose()
+            }
+            if(!delivered) try {
                 val bytes=synthesize(text.take(12000))
                 val file=File(context.cacheDir,"pal-reply.mp3");file.writeBytes(bytes)
                 lastEngine="Yunxi";audio(file);delivered=true

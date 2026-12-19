@@ -30,25 +30,29 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
         if(url.isBlank() || token.isBlank()) { view.value=view.value.copy(link=LinkState.Offline("请在设置中配置手机 channel"));return }
         val key=url+"\u0000"+token
         if(socket!=null && key==configuration) return
-        socket?.cancel();socket=null;configuration=key;voiceInputs.clear()
+        speech.disconnected();socket?.cancel();socket=null;configuration=key;voiceInputs.clear()
         view.value=view.value.copy(link=LinkState.Connecting)
-        val request=runCatching { Request.Builder().url(url).header("Authorization","Bearer $token").build() }.getOrElse { view.value=view.value.copy(link=LinkState.Offline("channel 地址无效"));return }
+        val request=runCatching { Request.Builder().url(url).header("X-Pal-Speech",CompanionWire.SPEECH).header("Authorization","Bearer $token").build() }.getOrElse { view.value=view.value.copy(link=LinkState.Offline("channel 地址无效"));return }
         socket=client.newWebSocket(request,object:WebSocketListener() {
             override fun onOpen(ws:WebSocket,response:Response) { synchronized(this@ChatConnection) { if(socket!==ws) return;ws.send(CompanionWire.hello(device));view.value=view.value.copy(link=LinkState.Online) } }
+            override fun onMessage(ws:WebSocket,bytes:okio.ByteString) { synchronized(this@ChatConnection) {
+                if(socket===ws) speech.receive(bytes)
+            } }
             override fun onMessage(ws:WebSocket,text:String) { synchronized(this@ChatConnection) {
                 if(socket!==ws) return
                 val packet=runCatching { CompanionWire.decode(text) }.getOrElse { ws.close(1008,"invalid channel frame");return }
+                var play=false
                 if(packet.delivery==null || received.add(packet.delivery)) {
-                    apply(packet.value)
+                    play=apply(packet.value,packet.delivery,ws)
                     while(received.size>256) received.remove(received.first())
                 }
-                packet.delivery?.let { ws.send(CompanionWire.ack(it)) }
+                packet.delivery?.let { ws.send(CompanionWire.ack(it,play)) }
             } }
             override fun onFailure(ws:WebSocket,t:Throwable,response:Response?)=disconnect(ws,if(response?.code==401) "channel 配对 token 不正确" else "连接断开")
             override fun onClosed(ws:WebSocket,code:Int,reason:String)=disconnect(ws,if(code==1008) reason else "连接断开")
         })
     }
-    private fun apply(frame:CompanionFrame) {
+    private fun apply(frame:CompanionFrame,delivery:String?,ws:WebSocket):Boolean {
         when(frame) {
             is CompanionFrame.History->view.value=view.value.copy(messages=frame.messages)
             is CompanionFrame.Queued->phase(frame.input,InputPhase.QUEUED)
@@ -65,7 +69,13 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
                 append(ChatMessage(frame.request,Role.ASSISTANT,frame.text))
                 if(relevant && !frame.truncated && frame.status=="success" && settings.getBoolean("voice.output",false) && spoken.add(frame.request)) {
                     while(spoken.size>64) spoken.remove(spoken.first())
-                    settings.edit().putStringSet("channel.spoken",spoken.toSet()).apply();speech.say(RadioProtocol.reply(frame.text),radio=true)
+                    settings.edit().putStringSet("channel.spoken",spoken.toSet()).apply()
+                    val text=RadioProtocol.reply(frame.text)
+                    if(frame.stream && delivery!=null && text.isNotBlank()) {
+                        speech.sayStream(text,StreamSpeech(delivery) { ws.send(CompanionWire.stopSpeech(delivery)) })
+                        return true
+                    }
+                    speech.say(text,radio=true)
                 }
             }
             is CompanionFrame.Notice->append(ChatMessage(UUID.randomUUID().toString(),Role.ASSISTANT,frame.text))
@@ -73,6 +83,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
             is CompanionFrame.Activity->view.value=view.value.copy(activity=frame.value)
             is CompanionFrame.Commands->view.value=view.value.copy(commands=frame.values)
         }
+        return false
     }
     private fun phase(id:InputId,value:InputPhase) { view.value=view.value.copy(messages=view.value.messages.map { if(it.id==id.value) it.copy(phase=value) else it }) }
     private fun append(message:ChatMessage) { if(view.value.messages.none { it.id==message.id }) view.value=view.value.copy(messages=(view.value.messages+message).takeLast(100)) }
@@ -89,7 +100,7 @@ class ChatConnection(context:Context,private val scope:CoroutineScope) {
     }
     @Synchronized private fun disconnect(ws:WebSocket,reason:String) {
         if(socket!==ws) return
-        socket=null;voiceInputs.clear()
+        speech.disconnected();socket=null;voiceInputs.clear()
         view.value=view.value.copy(link=LinkState.Offline(reason),activity=PalActivity(),commands=emptyList(),messages=view.value.messages.map { if(it.role==Role.USER && it.phase in setOf(InputPhase.SENDING,InputPhase.QUEUED,InputPhase.ADMITTED)) it.copy(phase=InputPhase.UNKNOWN) else it })
         if(!closed) scope.launch { delay(3000);connect() }
     }

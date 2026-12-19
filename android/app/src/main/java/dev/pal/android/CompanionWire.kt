@@ -23,7 +23,7 @@ sealed interface CompanionFrame {
     data class Admitted(val input:InputId):CompanionFrame
     data class TurnStarted(val request:String,val inputs:Set<InputId>):CompanionFrame
     data class Routed(val input:InputId,val endpoint:String):CompanionFrame
-    data class Reply(val request:String,val inputs:Set<InputId>,val status:String,val text:String,val truncated:Boolean):CompanionFrame
+    data class Reply(val request:String,val inputs:Set<InputId>,val status:String,val text:String,val truncated:Boolean,val stream:Boolean=false):CompanionFrame
     data class Notice(val text:String):CompanionFrame
     data class Error(val code:String,val message:String):CompanionFrame
     data class Activity(val value:PalActivity):CompanionFrame
@@ -37,7 +37,9 @@ object CompanionWire {
     private fun JSONObject.input()=InputId(text("input_id"))
     fun hello(device:String)=JSONObject().put("v",1).put("type","hello").put("device_id",device).put("features",JSONArray(listOf("activity.v1","commands.v1","radio.v1"))).toString()
     fun input(id:InputId,text:String,source:InputSource)=JSONObject().put("v",1).put("type","input").put("input_id",id.value).put("text",text).put("source",source.name.lowercase()).toString()
-    fun ack(delivery:String)=JSONObject().put("v",1).put("type","ack").put("delivery_id",delivery).toString()
+    const val SPEECH="yunxi-mp3-v1"
+    fun stopSpeech(delivery:String)=JSONObject().put("v",1).put("type","speech_stop").put("delivery_id",delivery).toString()
+    fun ack(delivery:String,play:Boolean=false)=JSONObject().put("v",1).put("type",if(play) "speech_ack" else "ack").put("delivery_id",delivery).toString()
     fun decode(raw:String):ReceivedFrame {
         require(raw.length<=65536)
         val p=JSONObject(raw);require(p.opt("v")==1) { "Unsupported native channel protocol" }
@@ -47,7 +49,7 @@ object CompanionWire {
             "admitted"->CompanionFrame.Admitted(p.input())
             "turn_started"->{val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.TurnStarted(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet())}
             "routed"->CompanionFrame.Routed(p.input(),p.text("endpoint_id"))
-            "reply"->{ val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.Reply(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet(),p.text("status"),p.text("text"),p.getBoolean("truncated")) }
+            "reply"->{ val ids=p.getJSONArray("input_ids");require(ids.length()<=16);CompanionFrame.Reply(p.text("request_id"),(0 until ids.length()).map { InputId(ids.getString(it)) }.toSet(),p.text("status"),p.text("text"),p.getBoolean("truncated"),p.opt("speech")==SPEECH) }
             "notice"->CompanionFrame.Notice(p.text("text"))
             "error"->CompanionFrame.Error(p.text("code"),p.text("message"))
             "activity"->{ val tool=p.text("tool");require(tool.length<=96);CompanionFrame.Activity(PalActivity(PalMode.valueOf(p.text("mode").uppercase()),tool)) }

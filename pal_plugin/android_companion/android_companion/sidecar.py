@@ -42,6 +42,7 @@ class NativeHub(CompanionHub):
         self.root = Path(config["root"])
         self.name = config["endpoint"]
         self.metadata = config["metadata"]
+        self.bindings = config.get("bindings")
         super().__init__(self.root, None, bind_host=self.metadata.get("bind_host", "127.0.0.1"),
                          bind_port=int(self.metadata.get("bind_port", 8767)))
         self.writer = writer
@@ -82,6 +83,9 @@ class NativeHub(CompanionHub):
         return phone
 
     def separately_managed(self, device):
+        if self.bindings is not None:
+            # The attachment includes disabled and detached entries too.
+            return any(name == device.endpoint_id or key == "phone:" + device.device_id for name, key in self.bindings)
         with closing(sqlite3.connect((self.root / "pal.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
             return db.execute("SELECT 1 FROM channel_endpoints WHERE endpoint_id=? OR binding_key=?",
                               (device.endpoint_id, "phone:" + device.device_id)).fetchone() is not None

@@ -54,7 +54,8 @@ run from the `pal-android` repository root.
    loopback (default `127.0.0.1:8780`). The agent uses a separate encrypted
    phone connection; pairing details belong to Droidline, not model context.
 3. Optionally copy `config.example.toml` to
-   `<runtime_root>/data/android_browser/config.toml`. Defaults work with the
+   `<runtime_root>/sidecars/android_browser/data/android_browser/config.toml` on
+   the Portal host (`<runtime_root>/data/android_browser/config.toml` on legacy). Defaults work with the
    standard local server. Restrict permissions if storing a bearer token.
 4. Build with `pal package build pal_plugin/android_browser --output dist/plugins`.
    Install through `install_package` in a running Pal, or the package CLI for
@@ -84,7 +85,9 @@ not bundled in the Pal package.
 APK 0.3.0 起可通过 Tailscale 配对：手机填写 Pal 主机 MagicDNS 名称与
 `/android_pair` 生成的一次性配对码。配对由 `android_companion` 插件负责，
 主机用 `tailscale whois` 确认来源节点，自动登记独立 channel 与 RPC backend。
-此适配器每次调用读取 `data/android_companion/devices.json` 的版本 1 契约，
+在 `pal.sidecar.v1` 上，Companion 保管设备登记及凭据。浏览器通过获授权的
+`android.browser.v1` 查询设备并转发请求，截图使用 `artifact.image.v1`。参见[宿主接线](../../README.md)。
+
 新配对的手机立即可由现有 capability 使用，不新增工具定义、不需要重载。
 地址保存为手机 MagicDNS 全名，不保存其当前 IP。
 

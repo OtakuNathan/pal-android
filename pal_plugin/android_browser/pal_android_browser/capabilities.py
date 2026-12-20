@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
@@ -20,6 +22,11 @@ from .image_coordinates import artifact_owner, convert_steps, image_file
 from .models import (ActInput, ActOutput, DevicesOutput, EmptyInput, ObserveInput,
                      QueryInput, QueryOutput, ScreenOutput, DeviceInput, AppsOutput,
                      ScreenshotInput, ScreenshotOutput, FocusOutput)
+
+
+# These bindings belong to one SDK invocation, including its worker thread.
+image_peer: ContextVar = ContextVar("android_image_peer", default=None)
+image_dimensions: ContextVar = ContextVar("android_image_dimensions", default=None)
 
 
 def compact_node(node):
@@ -65,7 +72,6 @@ def guidance(purpose: str, use_when: str, terms: tuple[str, ...]) -> ToolGuidanc
         search_domain_description="Observe and operate Android apps through a paired accessibility host.",
         search_objects=("phone",), search_terms=terms,
         search_intents=("操作安卓手机", "查看手机页面"),
-        failure_next_steps="Inspect current state with accessibility observe, or android_screenshot when the tree is unavailable. Never blindly replay an action batch.",
     )
 
 
@@ -156,7 +162,7 @@ class AndroidProvider:
         root = getattr(runtime, "runtime_root", None) or self.runtime_root
         if root is None:
             raise ToolExecutionError("Screenshot cache has no runtime root", error_code="android_cache_unavailable")
-        result = self.read("screenshot", {"max_edge": args.max_edge}, device=args.device)
+        result = await asyncio.to_thread(self.read, "screenshot", {"max_edge": args.max_edge}, device=args.device)
         png = result["png"]
         turn_id = str(call.meta.get("turn_id") or "manual")
         stored = ArtifactIngestor(Path(root)).store_bytes(channel_kind="android_browser", bucket_id=turn_id,
@@ -170,14 +176,22 @@ class AndroidProvider:
         data.update(device=args.device, path=stored.local_cached_path, artifact_id=None, registration="unavailable", registration_error=None)
         owner = getattr(runtime, "provider_registry", {}).get("artifact:artifact")
         messages = ()
-        if owner is not None:
+        port = image_peer.get()
+        if owner is not None or port is not None:
             try:
-                imported = await owner.import_local_for_turn(stored, runtime=runtime, turn_id=turn_id, source_channel="android_browser")
+                if port is not None:
+                    imported = await port.import_stored(stored, turn_id, "android_browser")
+                else:
+                    imported = await owner.import_local_for_turn(stored, runtime=runtime, turn_id=turn_id, source_channel="android_browser")
                 if imported.status == RuntimeStatus.OK:
                     data.update(artifact_id=imported.structured["artifact_id"], registration="registered")
                     messages = imported.context_messages
-                    _, scope = artifact_owner(call)
-                    data.update(image_file(owner, data["artifact_id"], scope))
+                    if port is None:
+                        _, scope = artifact_owner(call)
+                        data.update(image_file(owner, data["artifact_id"], scope))
+                    else:
+                        facts = await port.coordinates(data["artifact_id"])
+                        data.update({key: facts[key] for key in ("width", "height", "sha256")})
                     data["device"] = identity or args.device
                 else:
                     data.update(registration="failed", registration_error=imported.llm_text)
@@ -208,7 +222,7 @@ class AndroidProvider:
         args = ActInput.model_validate(call.args)
         try:
             steps, device, session = convert_steps(call,
-                [step.model_dump(exclude_unset=True) for step in args.steps], args.device)
+                [step.model_dump(exclude_unset=True) for step in args.steps], args.device, image_dimensions.get())
         except (ValueError, KeyError, TypeError, OSError) as exc:
             raise ToolExecutionError(exception_reason(exc), error_code="android_image_coordinates_invalid",
                                      effect_receipt=EffectReceipt(outcome=EffectOutcome.NOT_APPLIED),

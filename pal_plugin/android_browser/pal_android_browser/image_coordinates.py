@@ -32,22 +32,28 @@ def image_file(owner, artifact_id: str, scope: str) -> dict:
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
-def convert_steps(call, steps: list[dict], device: str) -> tuple[list[dict], str, str | None]:
+def convert_steps(call, steps: list[dict], device: str, images: dict | None = None) -> tuple[list[dict], str, str | None]:
     converted = []
     session = None
     for step in steps:
         step = dict(step)
         reference = step.pop("image", None)
         if reference is not None:
-            owner, scope = artifact_owner(call)
-            info = owner.info(reference, scope)
-            record = info["artifact"]
-            basis = record["metadata"].get("android_image", {})
-            if record["source_channel"] != "android_browser" or basis.get("v") != 1:
+            if images is not None:
+                if reference not in images:
+                    raise ValueError("Screenshot reference unavailable. Capture the screen again before acting")
+                image = images[reference]
+                basis = image["basis"]
+            else:
+                owner, scope = artifact_owner(call)
+                record = owner.info(reference, scope)["artifact"]
+                basis = record["metadata"].get("android_image", {}) if record["source_channel"] == "android_browser" else {}
+            if basis.get("v") != 1:
                 raise ValueError("Use an artifact_id returned by android_screenshot after this plugin update")
             if device not in {"_", basis["device"]} or (session is not None and session != basis["session"]):
                 raise ValueError("Screenshot references must belong to the selected phone and server session")
-            image = image_file(owner, reference, scope)
+            if images is None:
+                image = image_file(owner, reference, scope)
             x, y = step["x"], step["y"]
             if not 0 <= x < image["width"] or not 0 <= y < image["height"]:
                 raise ValueError("Tap is outside the referenced image")

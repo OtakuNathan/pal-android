@@ -34,7 +34,7 @@ tests/                          Android 资源、插件、集成与验收测试
 
 ## 使用
 
-推荐使用 Tailscale 配对（当前源码 APK 0.4.11、android_companion 0.3.3、android_browser 0.7.0）：
+推荐使用 Tailscale 配对（当前源码 APK 0.4.11、android_companion 0.4.0、android_browser 0.7.0）：
 
 1. 手机和 Pal 主机连接同一个 tailnet，启用 MagicDNS。在 Pal 对话输入 `/android_pair`，取得主机名和五分钟有效的一次性八位配对码。
 2. 手机设置页填写主机名（例如 `pal.tail123.ts.net`，默认端口 8767）及配对码，点击“配对并连接”。不需要手工复制长期 token 或手机 IP。
@@ -52,9 +52,9 @@ ROM 提供常开 VPN 时可以将其用于 Tailscale；VPN 没有启动时，本
 它仅在手机宿主启动时向 Tailscale 的公开 receiver 请求连接一次；实际连接状态仍以
 channel 握手为准。先在 Tailscale 完成登录和 VPN 授权。开关关闭不会断开已有 VPN。
 
-已部署旧版的主机需要分别更新两个插件；首次更新后才有配对入口。后续添加手机不需要重载插件。设备登记契约为 runtime `data/android_companion/devices.json` 的 `v=1`，文件权限 0600；长期 token 不进入 LLM 工具输出。
+使用 `pal.sidecar.v1` 的主机先按下文更新 Companion、浏览器和配对入口。配对成功后添加手机不需要重载插件。Companion 在自己的 `sidecars/channel.android_companion/data/android_companion/devices.json` 保存 `v=1` 设备登记，权限为 0600。长期 token 不进入 LLM 工具输出。
 
-以下手动连接方式保留用于已有部署：
+以下手动连接方式和路径仅适用于迁移前的部署。
 
 1. 在 Pal 安装并 attach `pal_plugin/android_companion/plugin.toml` 对应的原生 channel 插件。默认 endpoint 是 `android_pal`，监听 8767，路径 `/v1/channel`。token 位于 runtime 的 `data/channel/android_pal/token`，权限 0600；不要发进模型上下文。
 2. APK 设置页填 `ws://<Pal 地址>:8767/v1/channel` 和 channel token，保存连接。该 token 与手机 HTTP RPC token 分开。
@@ -77,19 +77,36 @@ APK 0.4.0 内置专用手机同款 KWS、Whisper base、Silero VAD 与 CAM++ 模
 临时状态不写入聊天历史，断线时撤销状态。切换页面或退到后台暂停渲染。
 命令菜单读取 Pal 统一目录，选择命令后填入输入框，用户确认发送。
 
-**Pal Native 常驻内核**通过独立 Companion sidecar 接入手机。将
+**Pal Native 常驻内核**通过独立 Companion sidecar 接入手机。使用
+`pal package build pal_plugin/android_companion/android_companion --output dist/providers`
+构建 `provider` 类型的安装包。上一级目录保留了旧版 `plugin` 包入口。
+手工准备隔离目录时，将
 `pal_plugin/android_companion/android_companion/` 中的 `provider.toml`、
-`native_physical.py` 和同目录依赖放在运行目录的
+`sidecar.json`、`channel_host.py`、`native_physical.py` 和同目录依赖放在运行目录的
 `channel/providers/android_companion/`。先备份并移走旧的
 `plugins/community/android_companion/`，即使停用也不能让两个清单同时声明同一种通道。
-确认 provider 和目标端点都已启用，保留 `data/channel/<endpoint_id>/` 下的
+确认 provider 和目标端点都已启用，离线迁移后核对 `sidecars/channel.android_companion/data/channel/<endpoint_id>/` 下的
 `device`、`token` 和回执日志。一个主端点管理一个共享监听端口，建议绑定主机的
 Tailscale 地址。手机端的 channel URL 需与该地址、端口及路径一致，默认路径为
 `/v1/channel`。已配对的主手机沿用原路径。
 
-在 Pal 包里安装可选的 `android_pairing` 控制插件，将其清单放入
-`plugins/_builtin/android_pairing/plugin.toml`，并在 `config/native_tool_providers.json`
-的 `modules` 中加入 `pal.plugins_builtin.android_pairing.native_tools`。保留原有条目。
+配对入口由 Pal 包里的 `android_pairing` 插件提供。浏览器插件安装到
+`plugins/community/android_browser/`。在 `config/native_tool_providers.json`
+的 `providers` 里合并需要的授权，保留原有条目。以下配置同时启用配对、浏览器和截图存储。
+
+```json
+{
+  "android_pairing": {"on_request": {"android.pairing.v1": "channel.android_companion"}},
+  "android_browser": {"on_request": {
+    "android.browser.v1": "channel.android_companion",
+    "artifact.image.v1": "artifact"
+  }},
+  "artifact": {}
+}
+```
+
+新增授权需要重新启动宿主。已有授权的插件代码可通过 `manage_plugin` 热重载。
+配对和浏览器通过 Portal 调用 Companion，只有 Companion 读取配对凭据。
 首次激活后用 `pal control status --runtime-root <目录> --json` 检查命令。
 从私有会话发送 `/android_pair`，在新手机设置中填入返回的 MagicDNS 主机和八位码。
 每次生成都会替换旧码，五分钟内有效，最多五次尝试，成功一次即失效。
@@ -165,11 +182,19 @@ CI 还会运行实际锁屏、后台驻留、进程被杀和模拟器重启：�
 该脚本拒绝操作真机。独立的 Plugins workflow 使用固定版本的真实 Pal，测试两个 WebSocket
 客户端、插件实例替换、回复隔离、设备凭据、HTTP backend 选择及身份不匹配时零副作用。
 
-安装 Pal 的测试依赖后，本地运行同一套检查（不依赖旁边 Pal 仓库中的插件源码）：
+用两个独立环境分别安装 Plugins 工作流固定的 Python 版 Pal 和候选原生版 Pal，
+装好各自的测试依赖后，在本仓库执行同一条命令。
 
 ```sh
-python -m pytest -q
+python -m pytest -q -rs
 ```
+
+旧宿主验证 `PalCore` 的端点注册与替换，原生宿主验证物理通道的收发与重连。
+每个环境会标明仅适用另一宿主的测试。原生版还要按 Pal 的
+`docs/native_sidecar_migration.md` 运行 `tests/test_native_daily_plugins.py`。
+其中 `test_installed_pair_and_reconnect_after_channel_reload` 在隔离的已安装包中模拟
+第二台手机配对，确认 Companion 热重载前后能用同一凭据收到 `/status` 回复。
+该用例使用本地 WebSocket 和模拟的 Tailscale 身份，不接触真机。
 
 `scripts/check_device_stability.py` 可对专用手机做 RPC 驻留测试；显式传 `--lock` 或
 `--reboot` 才操作屏幕/重启，且拒绝安全锁屏设备。凭据从本机私有存储读取，不打印或保存，
@@ -242,6 +267,6 @@ V2520A 真机临时探针已经验证：隐藏编辑节点的测试框可输入�
 
 截图点击的自动坐标换算见 [image-coordinate taps](pal_plugin/android_browser/README.md#image-coordinate-taps-070)。
 
-### Pal host interface upgrade (Companion 0.4.0)
+### Earlier in-process Pal host interface (Companion 0.4.0)
 
 The companion requires `core:control`. Pairing uses an asynchronous `ControlActionSpec` handler and sends its reply through Core. Install the rebuilt `plugin-android_companion-0.4.0.palpkg` through Pal package management. The phone wire protocol is unchanged; this host upgrade does not require replacing the Android app.

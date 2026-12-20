@@ -12,7 +12,6 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from pal.core.runtime import PalCore as _PalCoreBootstrap
 from pal.execution.capability_compiler import compile_provider_subtree
 from pal.execution.contracts import CapabilityCall
 from pal.execution.runtime import ExecutionRuntime
@@ -410,10 +409,9 @@ def test_screenshot_indirect_path_registers_real_conversation_artifact(android, 
     client = FakeClient([wire.screenshot(packet)])
     database = PalV2Database(tmp_path / 'artifacts.sqlite3')
     database.initialize([ArtifactRecordModel, ArtifactRepresentationModel, ArtifactHotStateModel])
-    core = _PalCoreBootstrap(context=MainContext(execution_runtime=build_execution_runtime()))
-    register_with_core(core.context)
-    core.publish_module_capabilities('execution')
-    runtime = core.context.execution_runtime
+    runtime = build_execution_runtime()
+    context = MainContext(execution_runtime=runtime)
+    context.publish_module_capabilities(register_with_core(context))
     owner = ArtifactManager(runtime_root=tmp_path, repository=ArtifactRepository())
     runtime.provider_registry['artifact:artifact'] = owner
     runtime.unregister_provider_ref("core:turn_io", expected=runtime.provider_registry.get("core:turn_io"))

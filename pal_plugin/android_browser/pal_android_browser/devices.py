@@ -35,6 +35,9 @@ class AndroidDeviceRouter:
         except (ValueError, KeyError, TypeError, OSError) as exc:
             raise AndroidError("Invalid paired Android device registry", details={"effect": "none", "receipt_protocol": "pal.android.v1"}) from exc
 
+    def _probe(self, client):
+        return AndroidHostClient(client.url, token=client.token, protocol=client.protocol, timeout=5)
+
     def request(self, command: str, args: dict | None = None, *, device: str = "_") -> dict:
         clients = self._clients()
         if command == "devices":
@@ -48,7 +51,7 @@ class AndroidDeviceRouter:
                     devices["legacy"] = {"id": "legacy", "name": "Configured phone", "online": False}
             for identifier, (name, client) in clients.items():
                 try:
-                    probe = AndroidHostClient(client.url, token=client.token, protocol=client.protocol, timeout=5)
+                    probe = self._probe(client)
                     values = probe.request("devices")["value"]
                     if len(values) != 1 or values[0]["id"] != identifier:
                         raise AndroidError("Paired phone identity changed")

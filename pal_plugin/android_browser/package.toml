@@ -2,4 +2,4 @@ kind = "plugin"
 id = "android_browser"
 version = "0.7.0"
 python = "host"
-host_files = ["LICENSE", "plugin.toml", "pal_android_browser", "README.md", "config.example.toml"]
+host_files = ["sidecar.py", "sidecar.json", "LICENSE", "plugin.toml", "pal_android_browser", "README.md", "config.example.toml"]

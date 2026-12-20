@@ -1,14 +1,21 @@
 """Use real Pal owners: pairing must publish an endpoint, not only its row."""
 import asyncio
+from importlib.util import find_spec
 import json
 import shutil
 from pathlib import Path
 from uuid import uuid4
 from unittest.mock import AsyncMock, patch
-from pal.control.contracts import ControlAction
+
+import pytest
 
 from websockets.legacy.client import connect
 
+if find_spec("pal.core.runtime") is None and find_spec("pal.channel.native_endpoint_adapter") is not None:
+    pytest.skip("PalCore owner test runs on the pinned Python host. Portal pairing is tested on the native host.",
+                allow_module_level=True)
+
+from pal.control.contracts import ControlAction
 from pal.core.main_context import MainContext
 from pal.execution.backend import build_execution_runtime
 from pal.core.runtime import PalCore

@@ -137,6 +137,8 @@ class CompanionPhysical(NativeEndpointAdapter):
                         paired=True)
         bridge.config = dict(root=str(binding.runtime_root), endpoint=binding.endpoint,
                              metadata=dict(record.binding_metadata or {}), menu=binding.command_menu)
+        if binding.endpoint_record is not None:
+            bridge.config["bindings"] = binding.bindings
         self.bridge = bridge
         super().__init__(binding, bridge, offer, self._project, self._present)
 

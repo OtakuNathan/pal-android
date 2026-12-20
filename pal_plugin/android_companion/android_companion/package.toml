@@ -1,0 +1,10 @@
+kind = "provider"
+id = "android_companion"
+version = "0.4.0"
+python = "host"
+host_files = [
+  "provider.toml", "channel_host.py", "sidecar.json", "native_physical.py",
+  "__init__.py", "activity.py", "browser_port.py", "endpoint.py", "hub.py",
+  "journal.py", "pairing.py", "phone.py", "plugin.py", "protocol.py",
+  "sidecar.py", "speech.py", "turns.py",
+]

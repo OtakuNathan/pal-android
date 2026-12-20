@@ -1,4 +1,5 @@
 import asyncio
+from importlib.util import find_spec
 import json
 from types import SimpleNamespace
 from uuid import uuid4
@@ -6,6 +7,10 @@ from uuid import uuid4
 import pytest
 from websockets.legacy.client import connect
 from websockets.exceptions import InvalidStatusCode
+
+if find_spec("pal.channel.native_endpoint_adapter") is None and find_spec("pal.core.runtime") is not None:
+    pytest.skip("Physical channel tests require the native host. The pinned Python host uses PalCore.",
+                allow_module_level=True)
 
 from android_companion import native_physical as native
 

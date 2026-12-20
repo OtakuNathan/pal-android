@@ -1,0 +1,1 @@
+{"protocol":"pal.sidecar.v1","provider":"android_companion","tools":[],"provides":["android.browser.v1","android.pairing.v1"],"continuous":true,"observations":true}

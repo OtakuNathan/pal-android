@@ -113,7 +113,7 @@ class AndroidProvider:
     @capability_action(namespace=OPERATION_NAMESPACE, scope="module", family="android", action_name="devices",
                        guidance=guidance("List paired Android devices and their readiness.", "Choose a connected phone.", ("list", "devices")),
                        InputModel=EmptyInput, OutputModel=DevicesOutput, aliases=("android_devices",),
-                       execution=INDIRECT_EXTERNAL_READ)
+                       execution=INDIRECT_EXTERNAL_READ(is_parallel_safe=False))
     def devices(self, call: CapabilityCall) -> CapabilityResult:
         EmptyInput.model_validate(call.args)
         result = self.read("devices")
@@ -126,7 +126,7 @@ class AndroidProvider:
                        guidance=guidance("List launchable apps and their package names.",
                                          "Find an app package before launching it.", ("apps", "packages")),
                        InputModel=DeviceInput, OutputModel=AppsOutput, aliases=("android_apps",),
-                       examples=({},), execution=INDIRECT_EXTERNAL_READ)
+                       examples=({},), execution=INDIRECT_EXTERNAL_READ(is_parallel_safe=False))
     def apps(self, call: CapabilityCall) -> CapabilityResult:
         args = DeviceInput.model_validate(call.args)
         return success({"apps": self.read("apps", device=args.device)["value"]})
@@ -136,7 +136,7 @@ class AndroidProvider:
                            "After clicking an input field, obtain a ready editor lease before input(by=focus). Android 13+ native host required. Ready requires exclusive app tasks and a focused owned window. A tap or visible keyboard alone does not prove focus. Unavailable is a refusal, never permission to paste blindly.",
                            ("focus", "editor", "keyboard", "typing")),
                        InputModel=DeviceInput, OutputModel=FocusOutput, aliases=("android_focus",),
-                       examples=({},), execution=INDIRECT_EXTERNAL_READ)
+                       examples=({},), execution=INDIRECT_EXTERNAL_READ(is_parallel_safe=False))
     def focus(self, call: CapabilityCall) -> CapabilityResult:
         args = DeviceInput.model_validate(call.args)
         return success({"focus": self.read("focus", device=args.device)["focus"]})
@@ -145,7 +145,7 @@ class AndroidProvider:
                        guidance=guidance("Read a self-contained current app accessibility snapshot.",
                                          "Inspect app, page, text, controls and bounds. Offscreen/recycled content may be absent; scroll then observe.", ("observe", "screen", "tree")),
                        InputModel=ObserveInput, OutputModel=ScreenOutput, aliases=("android_observe",), examples=({},),
-                       execution=INDIRECT_EXTERNAL_READ)
+                       execution=INDIRECT_EXTERNAL_READ(is_parallel_safe=False))
     def observe(self, call: CapabilityCall) -> CapabilityResult:
         args = ObserveInput.model_validate(call.args)
         return success(screen(self.read("dump", {"all_windows": args.all_windows}, device=args.device)))
@@ -155,7 +155,7 @@ class AndroidProvider:
                            "Inspect pixels when accessibility is incomplete or unavailable. width/height and path describe the final attachment image, including Core resizing. For visual clicks use tap(image=artifact_id,x,y) in android_act: the tool scales image pixels to the native viewport. Without image, tap uses native viewport coordinates. Core delivers pixels only to vision-capable models.",
                            ("screenshot", "image", "vision", "pixels")),
                        InputModel=ScreenshotInput, OutputModel=ScreenshotOutput, aliases=("android_screenshot",),
-                       examples=({},), metadata={"async_required": True}, execution=INDIRECT_UNSAFE_LOCAL_WRITE)
+                       examples=({},), metadata={"async_required": True}, execution=INDIRECT_UNSAFE_LOCAL_WRITE(is_parallel_safe=False))
     async def screenshot(self, call: CapabilityCall) -> CapabilityResult:
         args = ScreenshotInput.model_validate(call.args)
         runtime = call.meta.get("execution_runtime")
@@ -206,7 +206,7 @@ class AndroidProvider:
                        guidance=guidance("Find all current controls by resource id, text, description or class.",
                                          "Resolve a target or disambiguate duplicates; nth uses this match order. Results are live, not durable element handles.", ("find", "query", "controls")),
                        InputModel=QueryInput, OutputModel=QueryOutput, aliases=("android_query",),
-                       examples=({"by": "textContains", "value": "设置"},), execution=INDIRECT_EXTERNAL_READ)
+                       examples=({"by": "textContains", "value": "设置"},), execution=INDIRECT_EXTERNAL_READ(is_parallel_safe=False))
     def query(self, call: CapabilityCall) -> CapabilityResult:
         args = QueryInput.model_validate(call.args)
         result = self.read("find_all", {"by": args.by, "value": args.value, "timeout": 0}, device=args.device)
@@ -217,7 +217,7 @@ class AndroidProvider:
                                          "Tap/type/swipe/navigate in an observed Android app. For screenshot-based taps pass image=artifact_id and x/y in the returned image's pixels; the tool handles scaling. Omitted image means native viewport pixels, suitable for accessibility bounds. Capture again after page changes; a screenshot reference does not guarantee the UI is unchanged. Batch only known steps. For node-free typing: click, inspect android_focus, then input(by=focus,package,editor,text). If no editor connection exists, explicit input(by=clipboard,package,text) sends one display-scoped Ctrl+V on an unlocked phone and temporarily replaces the clipboard. Its unverified receipt stops the batch: inspect a screenshot before continuing. No select-all or Enter is sent. Reconcile uncertain input before retrying.", ("tap", "input", "swipe", "launch", "batch")),
                        InputModel=ActInput, OutputModel=ActOutput, aliases=("android_act",),
                        examples=({"steps": [{"cmd": "launch", "package": "com.android.settings"}]},),
-                       execution=INDIRECT_EXTERNAL_WRITE)
+                       execution=INDIRECT_EXTERNAL_WRITE(is_parallel_safe=False))
     def act(self, call: CapabilityCall) -> CapabilityResult:
         args = ActInput.model_validate(call.args)
         try:
